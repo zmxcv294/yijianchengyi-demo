@@ -6,6 +6,7 @@ import MaterialPicker from '../components/MaterialPicker.vue'
 import LayoutEditor from '../components/LayoutEditor.vue'
 import { useCreator } from '../composables/useCreator'
 import { fieldKeys, fieldLabels, styleLabels } from '../api/types'
+import { modelFallbackWarning } from '../api/modelFallback'
 import type { FieldKey } from '../api/types'
 import type { LayoutResult } from '../api/extensions'
 import { useServiceStore } from '../stores/service'
@@ -23,6 +24,13 @@ const previewFailed = ref(false)
 const previewUrl = computed(() => currentPreview.value ? `/api/assets/${task.value!.previewAssetId}/file` : '')
 watch(previewUrl, () => { previewFailed.value = false; zoomOpen.value = false })
 const analysisValid = computed(() => !!task.value?.analysis && !dirty.value)
+const fallbackWarning = computed(() => modelFallbackWarning(task.value?.analysisMode, task.value?.analysis?.warnings))
+const analysisNotice = computed(() => {
+  if (task.value?.analysisMode === 'mock') return '本次分析由 Mock 本地规则完成，结果请逐项确认'
+  if (task.value?.analysisMode === 'real') return '本次分析由真实模型完成，结果请逐项确认'
+  if (service.health?.mode === 'real') return '将尝试真实模型，结果请逐项确认'
+  return service.health?.mode === 'mock' ? 'Mock 确定性提取，不调用真实大模型' : '正在确认服务模式…'
+})
 const imageUrl = computed(() => draft.assetIds[0] ? `/api/assets/${draft.assetIds[0]}/file` : '')
 function updateLayoutField(key: FieldKey, value: string) { draft.fields[key] = value }
 function layoutSaved(result: LayoutResult) { previewFailed.value = false; c.applyLayout(result) }
@@ -31,6 +39,7 @@ function layoutSaved(result: LayoutResult) { previewFailed.value = false; c.appl
   <div class="page creator-page">
     <div class="creator-heading"><div><RouterLink :to="projectId ? '/projects/' + projectId : '/'" class="back-link"><AppIcon name="back" :size="16" />{{ projectId ? '返回项目' : '返回工作台' }}</RouterLink><h1>{{ task?.displayName || task?.fields.title || '开始一份新创作' }}</h1></div><div class="creator-heading-actions"><span :class="['save-state', { unsaved: dirty || saveError || conflict }]"><span :class="{ spinner: c.saving.value }" /><AppIcon v-if="!c.saving.value && !dirty && task" name="check" :size="15" />{{ saveLabel }}</span><button class="button outline compact" :disabled="busy || conflict || sessionLost || !draft.rawText.trim()" @click="c.save">保存草稿</button></div></div>
     <ol class="stepper" aria-label="创作步骤"><li v-for="(label, index) in ['输入与推荐', '补充与确认', '预览与下载']" :key="label" :class="{ current: step === index + 1, complete: step > index + 1 }"><button :disabled="busy || (index > 0 && !task?.analysis)" @click="step = index + 1"><span class="step-dot"><AppIcon v-if="step > index + 1" name="check" :size="14" /><template v-else>{{ index + 1 }}</template></span>{{ label }}</button></li></ol>
+    <p v-if="fallbackWarning" class="inline-notice model-fallback-notice" role="status">{{ fallbackWarning }}</p>
     <div v-if="error" class="error-card creator-error" role="alert"><AppIcon name="warning" /><div><strong>{{ error }}</strong><small v-if="requestId">请求编号：{{ requestId }}</small><button v-if="sessionLost" class="text-button" @click="c.reconnect">重新连接会话</button><button v-else-if="conflict" class="text-button" @click="c.reloadServer">重新载入服务器版本</button><button v-else-if="job || task?.phase === 'rendering'" class="text-button" @click="c.retryJob">继续查看任务</button><button v-else-if="saveError" class="text-button" @click="c.save">重试保存</button><button v-else-if="loading || !visibleTemplates.length" class="text-button" @click="c.initialize(task?.id)">重新连接</button><button class="text-button" @click="error = ''">关闭提示</button></div></div>
     <div v-if="recovered" class="recovery-card"><strong>{{ crossSessionRecovery ? '已建立新会话，请选择是否复制原文字' : conflict ? '已保留本地修改' : '发现上次未保存的内容' }}</strong><p>{{ crossSessionRecovery ? '原会话的作品和图片不会自动带入。选择复制文字后，才会建立新会话的草稿；如需原图片，请重新上传。' : '本地副本只属于当前会话。可以恢复到编辑区，也可以展开复制文本后，再决定使用哪个版本。' }}</p><details><summary>查看保留的内容</summary><textarea :value="recoveryText" readonly aria-label="本地保留的内容" /></details><div class="inline-actions"><button v-if="!conflict && !sessionLost" class="button outline compact" @click="c.restore">{{ crossSessionRecovery ? '复制文字到新会话' : '恢复到编辑区' }}</button><button class="text-button" @click="c.discardRecovery">忽略这份副本</button></div></div>
     <div v-if="loading" class="empty-state"><span class="spinner" /><p>正在准备创作空间…</p></div>
@@ -55,7 +64,7 @@ function layoutSaved(result: LayoutResult) { previewFailed.value = false; c.appl
             <div v-if="imageUrl" class="upload-preview"><img :src="imageUrl" alt="已上传的原始图片" /><div><strong>图片已上传</strong><p>原图保留，生成时按模板等比适配。</p><button class="text-button" @click="c.removeImage">移除图片</button></div></div>
             <label v-else class="upload-zone" for="image-upload"><AppIcon name="upload" :size="25" /><strong>点击选择一张图片</strong><span>也可以不上传，使用纯文字版式。</span></label><input id="image-upload" type="file" class="file-input" accept="image/jpeg,image/png" @change="c.upload" />
             <p v-if="imageUrl" class="field-help"><label class="text-button" for="image-upload">替换图片</label></p><button type="button" class="button outline compact library-select" @click="materialOpen = true">从素材库选择</button>
-            <div class="editor-bottom"><p><AppIcon name="spark" :size="15" />{{ service.health?.mode === 'real' ? '真实模型处理，结果请逐项确认' : 'Mock 确定性提取，不调用真实大模型' }}</p><button class="button primary" :disabled="!draft.rawText.trim() || !draft.templateId" @click="c.analyze">处理内容并检查信息<AppIcon name="arrow" :size="17" /></button></div>
+            <div class="editor-bottom"><p><AppIcon name="spark" :size="15" />{{ analysisNotice }}</p><button class="button primary" :disabled="!draft.rawText.trim() || !draft.templateId" @click="c.analyze">处理内容并检查信息<AppIcon name="arrow" :size="17" /></button></div>
           </template>
           <template v-else-if="step === 2">
             <div class="panel-heading"><div><span class="eyebrow">第二步</span><h2>每个细节，由你确认。</h2></div><span class="number-tag">02</span></div>

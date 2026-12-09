@@ -22,7 +22,8 @@ from PIL import Image
 
 from app.errors import ApiError
 from app.models.analysis import Analysis
-from app.repositories.db import owned_row, save_task, task_payload
+from app.providers.fallback import FALLBACK_WARNING_PREFIX, fallback_warnings
+from app.repositories.db import save_task
 from app.services import projects
 from app.services.studio import now, require
 from app.services.templates import FIELD_KEYS, field_capacity_errors, missing_required_fields
@@ -103,9 +104,15 @@ def page_fields(page, facts, template):
     return fields, intent, used, problems
 
 
-def _page_task(plan_page, fields, intent, used, facts, template, scenario, style, mode, plan_id, revision):
+def _page_task(plan_page, fields, intent, used, facts, template, scenario, style, mode, plan_id,
+               revision, fallback_notice=None):
     stamp = now()
     page_facts = [fact for fact in facts if fact["id"] in used]
+    warnings = [
+        f"关键事实已在整套规划 {plan_id} 第 {revision} 版统一确认；修改本页后需重新确认。",
+    ]
+    if fallback_notice:
+        warnings = fallback_warnings(warnings, fallback_notice)
     analysis = Analysis.model_validate({
         "intentType": intent,
         "summary": f"来自已确认的整套规划（第 {plan_page['index'] + 1} 页，{plan_page['kind']}）。",
@@ -114,7 +121,7 @@ def _page_task(plan_page, fields, intent, used, facts, template, scenario, style
         "missingFields": [],
         "questions": [],
         "facts": page_facts,
-        "warnings": [f"关键事实已在整套规划 {plan_id} 第 {revision} 版统一确认；修改本页后需重新确认。"],
+        "warnings": warnings,
     }, strict=True).model_dump(mode="json", by_alias=True)
     return {
         "id": str(uuid4()),
@@ -182,6 +189,10 @@ def create_from_plan(service, owner, plan_id, expected_revision):
                     f"每个项目最多 {projects.MAX_PAGES} 页，请减少规划页数",
                     {"maxPages": projects.MAX_PAGES, "planPages": len(pages)})
             scenario, style = plan["theme"]["scenario"], plan["theme"].get("style")
+            fallback_notice = next((
+                warning for warning in plan["warnings"]
+                if warning.startswith(FALLBACK_WARNING_PREFIX)
+            ), None) if row["analysis_mode"] == "mock" else None
             tasks, problems = [], []
             for page in pages:
                 template = service.template(page["templateId"])
@@ -193,7 +204,7 @@ def create_from_plan(service, owner, plan_id, expected_revision):
                     continue
                 tasks.append((page, _page_task(page, fields, intent, used, plan["facts"], template,
                                                 scenario, style, row["analysis_mode"], plan_id,
-                                                row["revision"])))
+                                                row["revision"], fallback_notice)))
             require(not problems, 422, "PAGE_CONTENT_INVALID",
                     "部分页面缺少必填内容或超过模板容量，请回到大纲修改后重新确认",
                     {"pages": problems})
@@ -208,7 +219,7 @@ def create_from_plan(service, owner, plan_id, expected_revision):
                 )
             except sqlite3.IntegrityError:
                 raise ApiError(409, "IDEMPOTENCY_CONFLICT", "该规划版本已生成过项目，请刷新") from None
-            for position, (page, task) in enumerate(tasks):
+            for position, (_page, task) in enumerate(tasks):
                 save_task(connection, task, owner, insert=True)
                 connection.execute("INSERT INTO project_pages VALUES (?,?,?)",
                                    (existing, task["id"], position))
@@ -261,7 +272,7 @@ def build_pptx(pages, titles):
     deck = Presentation()
     deck.slide_width, deck.slide_height = Emu(width * EMU_PER_PIXEL), Emu(height * EMU_PER_PIXEL)
     blank = deck.slide_layouts[6]
-    for index, ((_, data), title) in enumerate(zip(images, titles), 1):
+    for index, ((_, data), title) in enumerate(zip(images, titles, strict=False), 1):
         slide = deck.slides.add_slide(blank)
         picture = slide.shapes.add_picture(io.BytesIO(data), 0, 0, deck.slide_width, deck.slide_height)
         picture.name = f"第{index}页"

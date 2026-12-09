@@ -8,7 +8,7 @@ Provider 不修改数据库。PR #17 已将其接入规划服务：事务外异�
 
 单次请求返回结构化 JSON，后端检查页数、顺序、同一候选模板、类型、容量、原文事实和大纲。为降低编造风险，每页正文片段必须可在原文逐字定位；无法定位时拒绝，不自动截断。此规则较保守，可能拒绝合理润色；标题及无法可靠识别的事实仍需人工确认。
 
-缺失必填信息时返回 `missing/questions`；不可达、超时、响应截断或校验失败返回 `PLAN_GENERATION_FAILED`，不静默使用 Mock。
+缺失必填信息时返回 `missing/questions`；Provider 本身在不可达、超时、响应截断或校验失败时抛出 `PLAN_GENERATION_FAILED`。规划服务默认保留此错误；显式启用 `LLM_FALLBACK_TO_MOCK=true` 后，可对受支持的模型失败或等待超时改用本地规则，保存 `analysisMode=mock` 和可见警告。Provider 直接调用不包含这层回退。事实冲突、容量及版本错误继续拦截，见 [自动回退说明](MODEL-FALLBACK.md)。
 
 ## 本机模型测试
 
@@ -23,7 +23,7 @@ PYTHONPATH=. uv run --frozen python ../scripts/plan_model_smoke.py
 PYTHONPATH=. uv run --frozen python ../scripts/plan_model_smoke.py --missing-time
 ```
 
-`ollama` 是本机服务占位值，不提供鉴权。默认规划超时为 120 秒，重试 0 次，输出上限 4096 token；上述 420 秒是本轮测试配置，不是性能保证。本地回环地址只指当前后端所在网络命名空间；服务器联调须由部署负责人配置受保护通道。
+`ollama` 是本机服务占位值，不提供鉴权。默认规划超时为 120 秒，重试 0 次，输出上限 4096 token；上述 420 秒是历史测试配置，不是性能保证。通过规划服务调用并启用自动回退时，真实尝试另受 `LLM_FALLBACK_TIMEOUT_SECONDS` 的总等待上限约束（默认且最多60秒）；直接运行 Provider 测试不经过此包装。本地回环地址只指当前后端所在网络命名空间；服务器联调须由部署负责人配置受保护通道。
 
 ## 自动测试
 

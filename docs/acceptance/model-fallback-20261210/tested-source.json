@@ -1,0 +1,21 @@
+{
+  "basisCommit": "a697a0a23477f33f1c785eb2245faa270465303b",
+  "normalization": "UTF8 text normalized LF",
+  "files": {
+    "backend/app/config.py": "57b972c9431b055405ea1b1516b20fe56328012a21f07b118d2befc77a81850d",
+    "backend/app/providers/fallback.py": "32cef0b660f2e1bdb0c92120e99499f79cb83eccb570d2e1b7e9e25143fd69e0",
+    "backend/app/services/analysis.py": "e273e596dc0821cf613f723f4e664c362fbcdcd9c7842a2b301a73e9e922a44e",
+    "backend/app/services/deck.py": "40c367ad9680bb84a85f7b114e19077230984ddc6e202352d1ac5aba07d48765",
+    "backend/app/services/plans.py": "ab8c9d6e6f7a066753369ee95a3eea8279c477749db83aa7feec4ee6ea47746a",
+    "backend/app/services/studio.py": "8f22e2eb0a03e69b5926c44bfa5f7fc1ff8219ffcb879c40a82060e7e96f70f3",
+    "backend/tests/test_analysis_fallback.py": "ceaf3ca3548bc453f87df9762ec572a7ef694d2164359e8880b5dd4d017fc10a",
+    "backend/tests/test_fallback_policy.py": "5a85e9c7cd9c90c54b641cb72e1f7ac9d71c0a6cd97cd56337be72b29c1264d2",
+    "backend/tests/test_plan_fallback.py": "94336a0dffe7d66169f6267d897b7e9da7bd7e198b7a1d4a6aa8b7bcc5824b1e",
+    "frontend/src/App.vue": "bcad210a2eb9fc36f51284046492bd7998016c3049ae81e66599ddbd2a521feb",
+    "frontend/src/api/modelFallback.ts": "01cf3a4be631eface27c8862719e9596eb61e85e046f5b71678302d21e147691",
+    "frontend/src/pages/CreatePage.vue": "599f2a8de2c11d3b18d9cad98bba2ecb83d69e52d8922b4393d9214ebb0a0a70",
+    "frontend/src/pages/WizardPage.vue": "cdbc7cc70b36e07c86d50b82ff8fabf50b05601f5d56e8839b1a43148b2d6e23",
+    "frontend/tests/model-fallback.spec.ts": "b3a5ebd9d40ba4dd547fa143715f04c80ca78095b8c36607dcce73ecf7686997",
+    "tests/e2e/test_model_fallback_browser.py": "8e255f641471921906695227556cd72b10c7dbd1f96c71f8831c8d8538d164ab"
+  }
+}

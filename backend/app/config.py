@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     database_path: Path = Path("data/app.db")
     llm_mode: Literal["mock", "real"] = "mock"
+    llm_fallback_to_mock: bool = False
+    llm_fallback_timeout_seconds: float = Field(default=60, gt=0, le=60)
     llm_base_url: str | None = None
     llm_api_key: SecretStr | None = None
     llm_model: str | None = None

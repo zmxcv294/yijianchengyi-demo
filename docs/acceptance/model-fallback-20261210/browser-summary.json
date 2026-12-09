@@ -1,0 +1,42 @@
+{
+  "basisCommit": "a697a0a23477f33f1c785eb2245faa270465303b",
+  "modelFallbackFinalRun": {
+    "scope": "Local browser + actual backend + synthetic local HTTP 503; no external model",
+    "checks": [
+      "deck: real HTTP failure, Mock origin, explicit facts, six-page PPTX, refresh and editor notice",
+      "single: real HTTP failure, explicit facts, real PNG render and download, persistent Mock notice"
+    ],
+    "passed": true,
+    "pageErrors": [],
+    "syntheticModelRequests": 2
+  },
+  "normalMockWizardRegression": {
+    "scope": "Actual browser + actual local backend; isolated synthetic data; all model calls Mock",
+    "businessBaseline": "95f60fe00bc507cf304de8e3bf95196ff68d1e9c",
+    "checks": [
+      {
+        "name": "six-page-browser-flow",
+        "passed": true,
+        "pages": 6,
+        "fromPlanPosts": 2,
+        "factsRequireExplicitChecks": true,
+        "outlineEditInvalidatesChecks": true,
+        "reloadRestoresProject": true,
+        "lostWriteResponseRetryCreatesOnlyOneProject": true,
+        "pptxAndPdfDownloads": true,
+        "editorAndWorkspaceHandoff": true,
+        "mobileNoOverflow": true
+      },
+      {
+        "name": "missing-information-and-session-draft",
+        "passed": true,
+        "refreshRetainsUnsavedInput": true,
+        "missingCannotConfirm": true
+      }
+    ],
+    "passed": true,
+    "pageErrors": [],
+    "pptxSha256": "83c0f4ae4267ba569c64bb9a4294b4d53fd4bcb0836e7aacd347f25189b03ecb"
+  },
+  "note": "Normal wizard businessBaseline field is historical; current tested source is bound separately."
+}

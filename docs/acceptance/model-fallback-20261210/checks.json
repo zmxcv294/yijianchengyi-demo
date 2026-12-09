@@ -1,0 +1,41 @@
+{
+  "basisCommit": "a697a0a23477f33f1c785eb2245faa270465303b",
+  "checkedDateAsiaShanghai": "2026-12-10",
+  "backend": {
+    "tests": 520,
+    "passed": 520,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 278.97,
+    "exitCode": 0,
+    "scope": "Complete backend/tests suite with fake providers and temporary data; no external model",
+    "environment": "Existing locked CPython3.12 environment + isolated3PPTX wheels via PYTHONPATH; not a fresh uv sync"
+  },
+  "frontend": {
+    "tests": 82,
+    "passed": 82,
+    "unitExitCode": 0,
+    "typecheckExitCode": 0,
+    "lintExitCode": 0,
+    "buildExitCode": 0,
+    "environment": "Node22.18.0/npm10.9.3; npm ci --offline --no-audit --no-fund; locks unchanged"
+  },
+  "browser": {
+    "initialCombinedRun": {
+      "tests": 2,
+      "passed": 2,
+      "seconds": 77.12
+    },
+    "finalFallbackRun": {
+      "tests": 1,
+      "passed": 1,
+      "seconds": 28.66
+    },
+    "scope": "Actual local backend/Chromium, synthetic HTTP503 transport; not an external-model test"
+  },
+  "limitations": [
+    "No actual remote model, Linux Docker, public switch or independent-member acceptance",
+    "One existing Starlette/httpx deprecation warning; dependency installation engine/deprecated warnings preserved",
+    "No fresh frozen Python installation or new dependency audit claimed"
+  ]
+}

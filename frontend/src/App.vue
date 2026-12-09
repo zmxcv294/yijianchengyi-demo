@@ -23,11 +23,11 @@ onMounted(() => { void service.connect() })
           <RouterLink to="/account" active-class="active" @click="closeMore">账号</RouterLink>
         </div>
       </details>
-      <div class="header-status"><span :class="['status-dot', { offline: !service.health || service.error }]" /><span>{{ service.error ? '服务连接异常' : service.health ? (service.health.mode === 'mock' ? 'Mock 演示模式' : '真实模型模式') : '正在连接服务' }}</span></div>
+      <div class="header-status"><span :class="['status-dot', { offline: !service.health || service.error }]" /><span>{{ service.error ? '服务连接异常' : service.health ? (service.health.mode === 'mock' ? 'Mock 演示模式' : '真实模型已配置') : '正在连接服务' }}</span></div>
     </header>
     <div v-if="service.error" class="connection-banner" role="alert"><AppIcon name="warning" />{{ service.error }}<button class="text-button" @click="service.connect">重新连接</button></div>
     <main><RouterView /></main>
-    <footer class="site-footer"><span>一键成艺 · G15 拼好队</span><span>用清晰的内容，完成一份好设计。</span><span>{{ service.health?.mode === 'real' ? '文字模型已配置 · 结果仍需确认' : '文字 Mock 演示 · 排版与导出由服务端执行' }}</span></footer>
+    <footer class="site-footer"><span>一键成艺 · G15 拼好队</span><span>用清晰的内容，完成一份好设计。</span><span>{{ service.health?.mode === 'real' ? '真实模型已配置 · 结果模式以作品记录为准' : '文字 Mock 演示 · 排版与导出由服务端执行' }}</span></footer>
   </div>
 </template>
 <style scoped>

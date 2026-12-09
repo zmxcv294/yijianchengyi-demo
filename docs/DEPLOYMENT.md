@@ -36,7 +36,7 @@ docker compose up -d
 4. 审阅 Compose 配置，再构建、补缩略图、启动：
 
    ```sh
-   docker compose -f compose.production.yaml config
+   docker compose -f compose.production.yaml config --quiet
    docker compose -f compose.production.yaml build
    docker compose -f compose.production.yaml run --rm --no-deps app python -m app.rendering --missing --directory /app/data/template-previews
    docker compose -f compose.production.yaml up -d
@@ -55,7 +55,9 @@ docker compose up -d
 | 邮箱验证码 | `VERIFICATION_MODE=smtp` 并配置 `SMTP_*`；使用 TLS-on-connect，示例端口为 465 |
 | 手机验证码 | 生产短信供应商尚未接入，手机号生产验证会明确报未配置 |
 
-默认 `LLM_MODE=mock`、`IMAGE_MODE=mock`。真实模式缺配置时会报错，不会伪装 Mock 为真实调用。已有适配器测试使用模拟传输和失败响应，不能替代真实供应商验证。管理员运行模式切换只改变当前进程配置，要求队列空闲，重启后恢复环境变量设置。
+默认 `LLM_MODE=mock`、`IMAGE_MODE=mock`。真实模式缺配置时会报错，不会伪装 Mock 为真实调用。单页分析和整套规划可显式设置 `LLM_FALLBACK_TO_MOCK=true`，在受支持的文字模型失败或超过等待上限时转用本地规则，并记录实际模式和警告；`LLM_FALLBACK_TIMEOUT_SECONDS` 默认且最多60秒。生产示例已启用回退开关，模式仍为Mock；现有环境文件需自行补充，不能因示例更新就认定已生效。配置、候选复验及升级步骤见 [文字模型自动回退](MODEL-FALLBACK.md)。
+
+已有适配器测试使用模拟传输和失败响应，不能替代真实供应商验证。管理员运行模式切换只改变当前进程配置，要求队列空闲，重启后恢复环境变量设置。升级代码和环境变量需更新镜像及重新创建容器；仅重载Nginx不能启用本次功能。
 
 ## 管理员与审核
 
