@@ -10,6 +10,14 @@ import type { Task } from '../api/types'
 const router = useRouter()
 const items = ref<Task[]>([])
 const projectItems = ref<ProjectListItem[]>([])
+/** 项目列表独立错误状态：失败时保留已有列表，不把网络错误解释成"没有作品"（修复 STATIC-M03）。 */
+const projectError = ref('')
+const projectsLoading = ref(false)
+/** 封面图失败只影响这一张，换成占位图标，不显示破图。 */
+const brokenCovers = ref<string[]>([])
+const markCoverBroken = (assetId: string) => {
+  if (!brokenCovers.value.includes(assetId)) brokenCovers.value.push(assetId)
+}
 const loading = ref(true)
 const error = ref('')
 const pending = ref('')
@@ -25,6 +33,14 @@ const projectScenario = ref<Scenario>('poster')
 const filtered = computed(() => items.value.filter(item =>
   (filter.value === 'all' || (filter.value === 'ready' ? item.phase === 'preview_ready' : item.phase !== 'preview_ready')) &&
   (item.displayName + ' ' + item.fields.title + ' ' + item.rawText).includes(search.value.trim())))
+/** 项目列表独立加载：失败保留旧数据并给出重试，不影响普通作品列表。 */
+async function loadProjects() {
+  projectsLoading.value = true
+  projectError.value = ''
+  try { projectItems.value = (await projects.list()).items }
+  catch (cause) { projectError.value = errorText(cause) }
+  finally { projectsLoading.value = false }
+}
 async function load() {
   loading.value = true; error.value = ''
   try {
@@ -32,9 +48,7 @@ async function load() {
     items.value = (await api.tasks()).items
   } catch (cause) { error.value = errorText(cause) }
   finally { loading.value = false }
-  // 项目列表失败不应拖垮整个页面（例如后端尚未部署多页接口）。
-  try { projectItems.value = (await projects.list()).items }
-  catch { projectItems.value = [] }
+  await loadProjects()
 }
 function projectMeta(item: ProjectListItem) {
   const kind = item.scenario === 'article_image' ? '公众号配图' : '竖版海报'
@@ -81,12 +95,21 @@ onMounted(load)
   <div class="page history-page"><div class="section-heading history-heading"><div><span class="eyebrow">每一份灵感，都有迹可循</span><h1>我的作品<span class="count">{{ items.length }}</span></h1><p class="muted">继续打磨草稿，或再次下载喜欢的作品。</p></div><div class="inline-actions"><button class="button outline" @click="creating = true; error = ''"><AppIcon name="plus" />新建多页项目</button><RouterLink class="button primary" to="/create"><AppIcon name="plus" />新建创作</RouterLink></div></div>
     <div class="history-toolbar"><div class="tabs" aria-label="筛选作品"><button :class="{ selected: filter === 'all' }" @click="filter = 'all'">全部作品</button><button :class="{ selected: filter === 'ready' }" @click="filter = 'ready'">已生成</button><button :class="{ selected: filter === 'draft' }" @click="filter = 'draft'">草稿与待处理</button></div><input v-model="search" class="search-input" placeholder="搜索作品名称或内容" aria-label="搜索作品" /></div>
     <div v-if="error" class="error-card" role="alert"><p>{{ error }}</p><button class="button outline" :disabled="!!pending" @click="load">重新加载</button></div>
-    <section v-if="projectItems.length" class="history-projects" aria-label="多页项目">
-      <div class="label-row"><h2>多页项目<span class="count">{{ projectItems.length }}</span></h2><span class="field-help">一个项目最多 10 页，逐页生成后导出多页 PDF</span></div>
-      <div class="project-cards">
+    <div v-if="projectError" class="error-card" role="alert">
+      <AppIcon name="warning" />
+      <div>
+        <strong>多页项目列表加载失败：{{ projectError }}</strong>
+        <small v-if="projectItems.length">下方仍显示上一次成功读取的项目；恢复后可重试。</small>
+        <button class="text-button" :disabled="projectsLoading" @click="loadProjects">{{ projectsLoading ? '正在重试…' : '重试加载项目' }}</button>
+      </div>
+    </div>
+    <section v-if="projectItems.length || projectsLoading" class="history-projects" aria-label="多页项目">
+      <div class="label-row"><h2>多页项目<span class="count">{{ projectItems.length }}</span></h2><span class="field-help">{{ projectsLoading ? '正在读取项目…' : '一个项目最多 10 页，逐页生成后导出多页 PDF' }}</span></div>
+      <div v-if="projectsLoading && !projectItems.length" class="empty-state"><span class="spinner" /><p>正在读取多页项目…</p></div>
+      <div v-else class="project-cards">
         <RouterLink v-for="item in projectItems" :key="item.id" :to="'/projects/' + item.id" class="project-card">
           <span class="project-card-cover">
-            <img v-if="item.coverAssetId" :src="'/api/assets/' + item.coverAssetId + '/file'" :alt="item.title + '封面'" loading="lazy" />
+            <img v-if="item.coverAssetId && !brokenCovers.includes(item.coverAssetId)" :src="'/api/assets/' + item.coverAssetId + '/file'" :alt="item.title + '封面'" loading="lazy" @error="markCoverBroken(item.coverAssetId!)" />
             <AppIcon v-else name="grid" :size="26" />
           </span>
           <span class="project-card-copy"><strong>{{ item.title }}</strong><small>{{ projectMeta(item) }}</small></span>

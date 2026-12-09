@@ -7,14 +7,21 @@ import type { ProjectPage } from '../api/projects'
 import { useProject } from '../composables/useProject'
 
 const route = useRoute()
-const { project, loading, busy, polling, exporting, lastRender, exportNote, staleIds, error, requestId, load, refresh, addPage, copyPage, deletePage, reorder, renderAll, exportProject } = useProject()
+const { project, loading, busy, polling, pollFailed, exporting, lastRender, exportNote, staleIds, error, requestId, load, refresh, addPage, copyPage, deletePage, reorder, renderAll, exportProject, resumePolling } = useProject()
 
 const projectId = computed(() => (typeof route.params.projectId === 'string' ? route.params.projectId : ''))
 const scenarioLabel = computed(() => (project.value?.scenario === 'article_image' ? '公众号配图' : '竖版海报'))
 const pageName = (page: ProjectPage) => page.displayName || page.fields.title || '未命名页'
 
 const selectedId = ref<string | null>(null)
+/**
+ * 坏图标记按「页 + 预览资源 + 版本」记录。
+ * 重新生成后 previewAssetId / revision 变化，旧标记自动失效，
+ * 新预览不会被上一次失败继续隐藏（修复 STATIC-M01）。
+ */
 const broken = ref<string[]>([])
+const previewKey = (page: ProjectPage) => `${page.id}:${page.previewAssetId}:${page.revision}`
+const isBroken = (page: ProjectPage) => broken.value.includes(previewKey(page))
 
 const addOpen = ref(false)
 const addText = ref('')
@@ -22,13 +29,18 @@ const removing = ref<ProjectPage | null>(null)
 
 const full = computed(() => (project.value?.pages.length ?? 0) >= MAX_PAGES)
 
-/** 只有"预览是当前版本"时才显示图片，否则给占位。 */
+/** 只有"预览是当前版本且未加载失败"时才显示图片，否则给占位。 */
 const previewUrl = (page: ProjectPage) => {
-  if (!page.previewAssetId || !page.previewFresh || broken.value.includes(page.id)) return ''
+  if (!page.previewAssetId || !page.previewFresh || isBroken(page)) return ''
   return `/api/assets/${page.previewAssetId}/file?v=${page.revision}`
 }
 const markBroken = (page: ProjectPage) => {
-  if (!broken.value.includes(page.id)) broken.value.push(page.id)
+  const key = previewKey(page)
+  if (!broken.value.includes(key)) broken.value.push(key)
+}
+/** 只重试这一张图：不清空其他页的标记，也不要求刷新整个应用。 */
+const retryImage = (page: ProjectPage) => {
+  broken.value = broken.value.filter(key => key !== previewKey(page))
 }
 /** 有预览但已过期：内容改过，需要重新生成。 */
 const stale = (page: ProjectPage) => !!page.previewAssetId && !page.previewFresh
@@ -179,6 +191,7 @@ watch(projectId, id => { if (id) void load(id) }, { immediate: true })
       <div>
         <strong>{{ error }}</strong>
         <small v-if="requestId">请求编号：{{ requestId }}</small>
+        <button v-if="pollFailed" class="text-button" :disabled="polling" @click="resumePolling">{{ polling ? '正在恢复…' : '恢复进度' }}</button>
         <button class="text-button" @click="load(projectId)">重新加载</button>
       </div>
     </div>
@@ -200,6 +213,7 @@ watch(projectId, id => { if (id) void load(id) }, { immediate: true })
               <span class="project-page-no">{{ index + 1 }}</span>
               <span class="project-page-thumb">
                 <img v-if="previewUrl(page)" :src="previewUrl(page)" :alt="`${pageName(page)}缩略图`" loading="lazy" decoding="async" @error="markBroken(page)" />
+                <AppIcon v-else-if="isBroken(page)" name="warning" :size="18" title="缩略图加载失败" />
                 <AppIcon v-else name="file" :size="18" />
               </span>
               <span class="project-page-name">{{ pageName(page) }}</span>
@@ -231,6 +245,11 @@ watch(projectId, id => { if (id) void load(id) }, { immediate: true })
         <div v-else-if="selected" class="project-preview">
           <div class="project-preview-stage">
             <img v-if="previewUrl(selected)" :src="previewUrl(selected)" :alt="`${pageName(selected)}预览`" @error="markBroken(selected)" />
+            <div v-else-if="isBroken(selected)" class="project-preview-empty">
+              <AppIcon name="warning" :size="34" />
+              <p>预览图片加载失败，可能是网络中断。</p>
+              <button class="button outline compact" type="button" @click="retryImage(selected)">重新加载图片</button>
+            </div>
             <div v-else class="project-preview-empty">
               <AppIcon name="image" :size="34" />
               <p>{{ stale(selected) ? '这一页改过内容，需要重新生成预览' : '这一页还没有生成预览' }}</p>

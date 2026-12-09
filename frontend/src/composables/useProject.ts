@@ -22,6 +22,8 @@ export function useProject() {
   const loading = ref(false)
   const busy = ref(false)
   const polling = ref(false)
+  /** 轮询连续失败达到上限后置真：进度不再自动更新，但项目与已生成结果仍保留。 */
+  const pollFailed = ref(false)
   const exporting = ref(false)
   const lastRender = ref<RenderResult | null>(null)
   const exportNote = ref('')
@@ -144,25 +146,57 @@ export function useProject() {
     }
   }
 
-  /** 轮询到没有 render 任务为止；结束后拉一次完整详情。 */
+  /**
+   * 轮询到没有 render 任务为止；结束后拉一次完整详情。
+   *
+   * 单次 /status 失败不再直接停止：最多重试 3 次（间隔递增），
+   * 仍失败则保留明确错误并暴露 resumePolling()，避免"静默停更"。
+   */
   async function pollUntilDone() {
     if (!project.value) return
     polling.value = true
+    pollFailed.value = false
     const identifier = project.value.id
+    let failures = 0
     try {
       while (!disposed) {
-        const status = await projects.status(identifier)
+        let status: ProjectStatus
+        try {
+          status = await projects.status(identifier)
+          failures = 0
+        } catch (cause) {
+          if (disposed) return
+          failures += 1
+          if (failures >= 3) {
+            pollFailed.value = true
+            showError(cause)
+            error.value = '进度更新中断，页面可能仍在生成。请点「恢复进度」继续查看；已生成的结果不受影响。'
+            return
+          }
+          await sleep(1000 * failures)
+          continue
+        }
         if (disposed) return
         mergeStatus(status)
         if (!stillRendering(status)) break
         await sleep(document.hidden ? 3000 : 1000)
       }
-    } catch (cause) {
-      if (!disposed) showError(cause)
     } finally {
       polling.value = false
     }
     if (!disposed) await refresh()
+  }
+
+  /** 手动恢复：重新读取详情；若仍有生成任务就把轮询接上。 */
+  async function resumePolling() {
+    if (polling.value) return
+    pollFailed.value = false
+    error.value = ''
+    requestId.value = ''
+    await refresh()
+    if (!disposed && project.value?.pages.some(page => page.activeJob?.kind === 'render')) {
+      void pollUntilDone()
+    }
   }
 
   /** 为"已确认且预览过期"的页排队；已生成的会被后端跳过。 */
@@ -215,7 +249,7 @@ export function useProject() {
   }
 
   return {
-    project, loading, busy, polling, exporting, lastRender, exportNote, staleIds, error, requestId,
-    load, refresh, addPage, copyPage, deletePage, reorder, renderAll, exportProject,
+    project, loading, busy, polling, pollFailed, exporting, lastRender, exportNote, staleIds, error, requestId,
+    load, refresh, addPage, copyPage, deletePage, reorder, renderAll, exportProject, resumePolling,
   }
 }
