@@ -1,0 +1,9 @@
+{
+  "generate_http": 409,
+  "error_code": "PLAN_REVISION_CONFLICT",
+  "elapsed_seconds": 81.71,
+  "updated_page_count": 4,
+  "revision": 2,
+  "draft_preserved": true,
+  "plan_not_overwritten": true
+}
