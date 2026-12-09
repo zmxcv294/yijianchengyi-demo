@@ -13,13 +13,15 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import expect, sync_playwright
 
 SOURCE = Path(__file__).resolve().parents[2]
 NOTICE = "真实模型暂不可用，已自动回退 Mock："
 
 
-def test_model_fallback_browser(tmp_path):
+@pytest.mark.parametrize("model_mode", ["real", "mock"])
+def test_model_fallback_browser(tmp_path, model_mode):
     output = tmp_path / "evidence"
     output.mkdir()
     calls = []
@@ -50,17 +52,26 @@ def test_model_fallback_browser(tmp_path):
     env = os.environ.copy()
     env.update(
         PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1", APP_ENV="test",
-        LLM_MODE="real", LLM_LOCAL_STRUCTURED="true", LLM_API_KEY="synthetic-test-only",
+        LLM_MODE=model_mode, LLM_LOCAL_STRUCTURED="true", LLM_API_KEY="synthetic-test-only",
         LLM_BASE_URL=f"http://127.0.0.1:{upstream.server_port}/v1",
         LLM_MODEL="synthetic-unavailable-model", LLM_MAX_RETRIES="0",
-        LLM_PLAN_MAX_RETRIES="0", LLM_FALLBACK_TO_MOCK="true",
+        LLM_PLAN_MAX_RETRIES="0", LLM_FALLBACK_TO_MOCK=str(model_mode == "real").lower(),
         LLM_FALLBACK_TIMEOUT_SECONDS="2", IMAGE_MODE="mock", COOKIE_SECURE="false",
         VERIFICATION_MODE="development", JOB_CONCURRENCY="1", DATA_DIR=str(data),
         DATABASE_PATH=str(data / "app.db"), APP_ALLOWED_ORIGINS=base,
     )
     env["PYTHONPATH"] = str(SOURCE / "backend") + os.pathsep + env.get("PYTHONPATH", "")
     report = {"scope": "Local browser + actual backend + synthetic local HTTP 503; no external model",
+              "configuredMode": model_mode,
               "checks": [], "passed": False}
+
+    def assert_notice(page):
+        banner = page.locator(".model-fallback-notice")
+        if model_mode == "real":
+            expect(banner).to_contain_text(NOTICE)
+        else:
+            expect(banner).to_have_count(0)
+
     log = (output / "server.txt").open("w", encoding="utf-8")
     process = subprocess.Popen(
         [sys.executable, "-B", "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
@@ -73,7 +84,7 @@ def test_model_fallback_browser(tmp_path):
             assert process.poll() is None, "Owned local backend exited"
             try:
                 with opener.open(base + "/api/health", timeout=1) as response:
-                    assert json.load(response)["mode"] == "real"
+                    assert json.load(response)["mode"] == model_mode
                 break
             except OSError:
                 time.sleep(0.25)
@@ -92,11 +103,10 @@ def test_model_fallback_browser(tmp_path):
                 page.get_by_role("button", name="生成整套大纲", exact=True).click()
                 expect(page.get_by_role("heading", name="先把内容确认清楚。")).to_be_visible(
                     timeout=20000)
-                banner = page.locator(".model-fallback-notice")
-                expect(banner).to_contain_text(NOTICE)
+                assert_notice(page)
                 expect(page.get_by_text("Mock 演示", exact=True)).to_be_visible()
                 assert "synthetic-upstream-detail" not in page.locator("body").inner_text()
-                assert calls, "No actual HTTP request reached synthetic model"
+                assert bool(calls) == (model_mode == "real")
                 expect(page.locator(".wizard-outline-page")).to_have_count(6)
                 confirm = page.get_by_role("button", name="确认本版大纲与事实", exact=True)
                 expect(confirm).to_be_disabled()
@@ -106,10 +116,10 @@ def test_model_fallback_browser(tmp_path):
                 page.get_by_role("button", name="生成全部页面 / 恢复项目", exact=True).click()
                 download = page.get_by_role("button", name="下载 PPTX", exact=True)
                 expect(download).to_be_enabled(timeout=120000)
-                expect(banner).to_contain_text(NOTICE)
+                assert_notice(page)
                 page.reload(wait_until="domcontentloaded")
                 expect(download).to_be_enabled(timeout=15000)
-                expect(banner).to_contain_text(NOTICE)
+                assert_notice(page)
                 page.wait_for_function("""() => {
                     const images = [...document.querySelectorAll('.wizard-preview-image img')];
                     return images.length === 6 && images.every(image => image.complete && image.naturalWidth > 0);
@@ -123,11 +133,11 @@ def test_model_fallback_browser(tmp_path):
                     assert len([name for name in archive.namelist()
                                 if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)]) == 6
                 page.get_by_role("link", name="编辑排版", exact=True).first.click()
-                expect(page.locator(".model-fallback-notice")).to_contain_text(NOTICE,
-                                                                             timeout=15000)
+                expect(page.get_by_role("link", name="返回项目", exact=True)).to_be_visible(timeout=15000)
+                assert_notice(page)
                 page.reload(wait_until="networkidle")
-                expect(page.locator(".model-fallback-notice")).to_contain_text(NOTICE)
-                report["checks"].append("deck: real HTTP failure, Mock origin, explicit facts, six-page PPTX, refresh and editor notice")
+                assert_notice(page)
+                report["checks"].append("deck: Mock origin, explicit facts, six-page PPTX, refresh and editor mode")
                 before_single = len(calls)
                 page.goto(base + "/create", wait_until="networkidle")
                 page.get_by_role("button", name="完整活动文案", exact=False).click()
@@ -135,8 +145,8 @@ def test_model_fallback_browser(tmp_path):
                 page.get_by_role("button", name="处理内容并检查信息", exact=False).click()
                 expect(page.get_by_role("heading", name="每个细节，由你确认。")).to_be_visible(
                     timeout=20000)
-                expect(page.locator(".model-fallback-notice")).to_contain_text(NOTICE)
-                assert len(calls) > before_single
+                assert_notice(page)
+                assert (len(calls) > before_single) == (model_mode == "real")
                 render = page.get_by_role("button", name="确认并生成作品", exact=False)
                 expect(render).to_be_disabled()
                 for fact in page.locator(".fact-item input").all():
@@ -144,17 +154,19 @@ def test_model_fallback_browser(tmp_path):
                 render.click()
                 png = page.get_by_role("button", name="下载 PNG", exact=False)
                 expect(png).to_be_enabled(timeout=60000)
-                expect(page.locator(".model-fallback-notice")).to_contain_text(NOTICE)
+                assert_notice(page)
                 page.reload(wait_until="networkidle")
                 expect(png).to_be_enabled(timeout=15000)
-                expect(page.locator(".model-fallback-notice")).to_contain_text(NOTICE)
+                assert_notice(page)
                 page.screenshot(path=str(output / "02-fallback-single.png"), full_page=True)
                 with page.expect_download() as event:
                     png.click()
                 event.value.save_as(output / "fallback-single.png")
                 assert (output / "fallback-single.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
                 assert "synthetic-upstream-detail" not in page.locator("body").inner_text()
-                report["checks"].append("single: real HTTP failure, explicit facts, real PNG render and download, persistent Mock notice")
+                report["checks"].append("single: explicit facts, real PNG render and download, correct mode after refresh")
+                if model_mode == "mock":
+                    assert calls == [], "Pure Mock must never contact the configured model endpoint"
                 assert not errors, errors
                 report.update(passed=True, pageErrors=errors, syntheticModelRequests=len(calls))
             except Exception:

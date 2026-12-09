@@ -21,6 +21,7 @@ def client(tmp_path):
         _env_file=None,
         app_env="test",
         llm_mode="real",
+        llm_fallback_to_mock=False,
         llm_local_structured=True,
         llm_base_url="http://127.0.0.1:11434/v1",
         llm_api_key="test",

@@ -33,6 +33,7 @@ export function useProject() {
   const requestId = ref('')
 
   let chain: Promise<unknown> = Promise.resolve()
+  let recovery: Promise<void> | null = null
   let disposed = false
   onScopeDispose(() => { disposed = true })
 
@@ -187,16 +188,20 @@ export function useProject() {
     if (!disposed) await refresh()
   }
 
-  /** 手动恢复：重新读取详情；若仍有生成任务就把轮询接上。 */
-  async function resumePolling() {
-    if (polling.value) return
-    pollFailed.value = false
-    error.value = ''
-    requestId.value = ''
-    await refresh()
-    if (!disposed && project.value?.pages.some(page => page.activeJob?.kind === 'render')) {
-      void pollUntilDone()
-    }
+  /** 同时发起的恢复共用详情请求，避免等待期间重复接上轮询。 */
+  function resumePolling(): Promise<void> {
+    if (recovery) return recovery
+    if (polling.value || disposed) return Promise.resolve()
+    recovery = (async () => {
+      pollFailed.value = false
+      error.value = ''
+      requestId.value = ''
+      await refresh()
+      if (!disposed && !polling.value && project.value?.pages.some(page => page.activeJob?.kind === 'render')) {
+        void pollUntilDone()
+      }
+    })().finally(() => { recovery = null })
+    return recovery
   }
 
   /** 为"已确认且预览过期"的页排队；已生成的会被后端跳过。 */

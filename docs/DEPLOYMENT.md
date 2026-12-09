@@ -1,8 +1,8 @@
 # 部署准备与运行数据
 
-已有公网演示，入口由 [首页](../README.md) 提供。2026-12-09 本轮对现网HTTPS健康接口的只读检查返回200、`mode=mock`；未核实其运行源码SHA，也未部署业务基线 `ba39d13`。以下保留通用部署准备，不能据此宣称最新整套PPT已完成公网验收。
+已有公网演示，入口由 [首页](../README.md) 提供。2026-12-09的历史HTTPS健康检查返回200、`mode=mock`；该结果不能证明当前源码SHA。最新合并基线 `d9c42502de2f74cc11f072f033e1436e1f49f782`尚未完成本轮公网部署。当前协作环境没有可用服务器SSH凭据，部署负责人在华为云终端执行候选升级与复验。
 
-本轮发布顺序：先用独立端口和新数据卷验证候选镜像、实际模型HTTP和网页；再核验旧账号/作品、数据库与图片备份恢复及回退；最后在已有授权范围内切换，并记录完整SHA、镜像ID和实际模式。健康接口的通用版本号不能代替源码追溯。具体待办见 [成员进度](PROGRESS.md)。
+本轮先采用纯Mock：用独立端口和新测试卷验证候选镜像及单页、六页网页流程，再核验旧账号/作品、数据库与图片备份恢复及回退，最后切换并记录完整SHA、镜像ID、实际数据卷和模式。真实模型验真另行推进，无需等待Mac或SSH隧道。具体操作见 [Mock演示指南](MOCK-DEMO.md)；健康接口的通用版本号不能代替源码追溯。
 
 ## 本机演示
 
@@ -18,17 +18,22 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start_demo.ps1
 
 ## Docker Compose 本机准备
 
-仓库保留 Dockerfile 和两份 Compose 配置。以下为部署复现步骤，本次发布不据此声称已经完成 Docker 构建或公网部署。
+仓库保留Dockerfile、基础开发/生产Compose与`compose.mock.yaml`覆盖文件。以下仅为本地独立测试示例，不是现网升级；先确认8001端口空闲。
 
 ```sh
-docker compose build
-docker compose run --rm --no-deps app python -m app.rendering --missing --directory /app/data/template-previews
-docker compose up -d
+export DEMO_PORT=8001
+docker compose -p ycy-mock-local -f compose.yaml -f compose.mock.yaml build
+docker compose -p ycy-mock-local -f compose.yaml -f compose.mock.yaml run --rm --no-deps app python -m app.rendering --missing --directory /app/data/template-previews
+docker compose -p ycy-mock-local -f compose.yaml -f compose.mock.yaml up -d --wait
 ```
 
-本机配置只将端口绑定到 `127.0.0.1`，数据保存在命名卷中。缩略图来自真实模板和固定试填文字，不涉及模型调用。避免用 `docker compose down -v` 或删除数据目录作为升级方式。
+打开http://127.0.0.1:8001。本机配置只将端口绑定到`127.0.0.1`，`-p`指定独立项目与测试卷。缩略图来自真实模板和固定试填文字，不涉及模型调用。避免用`docker compose down -v`或删除数据目录作为升级方式。
+
+`compose.mock.yaml`只覆盖app环境中的`LLM_MODE=mock`、`IMAGE_MODE=mock`、`LLM_FALLBACK_TO_MOCK=false`。它不修改项目名、卷、端口、账号或邮件配置，必须与实际部署的同一套基础Compose叠加。现网先核对原有全部`-f`、`-p`、`--env-file`及挂载，再追加覆盖文件。不得为套用示例盲切`compose.production.yaml`，否则可能换项目和数据卷；配置校验示意与升级前提见 [Mock演示指南](MOCK-DEMO.md)。
 
 ## 生产单机配置
+
+以下用于**新建生产环境**。已有公网实例必须沿用核实过的项目名、基础Compose、数据卷和入口，完成备份与独立候选验证后再升级，不能直接照搬本节启动命令替换现网。
 
 1. 准备 Linux 主机、域名、TLS 证书和 Docker Compose。当前使用 SQLite 与本地文件，应用只运行一个进程；进程内部默认两个生成 worker，不能把增加 Uvicorn worker 视为容量已达标。
 2. 将 `deploy/production.env.example` 复制到根目录 `.env.production`，在服务器本地填写实际配置。密钥只留在后端环境变量，禁止放入 `VITE_*`、前端、截图或仓库。
@@ -55,7 +60,7 @@ docker compose up -d
 | 邮箱验证码 | `VERIFICATION_MODE=smtp` 并配置 `SMTP_*`；使用 TLS-on-connect，示例端口为 465 |
 | 手机验证码 | 生产短信供应商尚未接入，手机号生产验证会明确报未配置 |
 
-默认 `LLM_MODE=mock`、`IMAGE_MODE=mock`。真实模式缺配置时会报错，不会伪装 Mock 为真实调用。单页分析和整套规划可显式设置 `LLM_FALLBACK_TO_MOCK=true`，在受支持的文字模型失败或超过等待上限时转用本地规则，并记录实际模式和警告；`LLM_FALLBACK_TIMEOUT_SECONDS` 默认且最多60秒。生产示例已启用回退开关，模式仍为Mock；现有环境文件需自行补充，不能因示例更新就认定已生效。配置、候选复验及升级步骤见 [文字模型自动回退](MODEL-FALLBACK.md)。
+默认 `LLM_MODE=mock`、`IMAGE_MODE=mock`。本次演示使用Mock覆盖并关闭自动回退，不依赖模型配置；公网账号仍保留原有生产验证码、邮件和Cookie设置。以后切真实模式时，缺配置仍会报错；可显式设置 `LLM_FALLBACK_TO_MOCK=true`，对受支持的文字模型失败或等待超时回退并标注，等待上限默认且最多60秒。生产示例的回退开关不等于现网已生效，详见 [文字模型自动回退](MODEL-FALLBACK.md)。
 
 已有适配器测试使用模拟传输和失败响应，不能替代真实供应商验证。管理员运行模式切换只改变当前进程配置，要求队列空闲，重启后恢复环境变量设置。升级代码和环境变量需更新镜像及重新创建容器；仅重载Nginx不能启用本次功能。
 
