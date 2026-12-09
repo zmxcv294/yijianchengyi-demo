@@ -2,9 +2,9 @@
 
 把活动文字、模板和图片整理成海报或公众号配图。前端使用 Vue 3、TypeScript 和 Vite，后端使用 FastAPI、SQLite、Pillow 与 Chromium 排版。
 
-本仓库由独立源码快照持续开发，保留来源署名。本轮收尾基于 [`44309a2`](https://github.com/zmxcv294/yijianchengyi-demo/commit/44309a2e6a72a39fbc6cd0bf57dfb9cdd04c30fc)及工作分支修补（2026-12-09），实际被测文件摘要见 [收尾验证](docs/acceptance/hardening-20261209/README.md)。各人负责范围、证据和下一步见 [成员任务与进度公示](docs/PROGRESS.md)。
+本仓库由独立源码快照持续开发，保留来源署名。本轮在 [`a697a0a`](https://github.com/zmxcv294/yijianchengyi-demo/commit/a697a0a23477f33f1c785eb2245faa270465303b)基线上补充可选的文字模型自动回退（2026-12-10）。上轮被测文件摘要见 [收尾验证](docs/acceptance/hardening-20261209/README.md)；该历史结果不替代本轮验证。各人负责范围、证据和下一步见 [成员任务与进度公示](docs/PROGRESS.md)。
 
-演示入口：[公网演示](https://113.44.46.58/)。本轮仅核验 HTTPS 健康接口可达且报告 `mock`，未核实线上运行完整 SHA，也未切换新版；GitHub 最新代码与现网版本需分别确认。
+演示入口：[公网演示](https://113.44.46.58/)。2026-12-09 的健康检查报告 `mock`；该历史检查不能证明当前线上版本。本轮没有切换公网，GitHub 最新代码与现网版本需分别确认。
 
 ## 默认 Mock，哪些是真实实现
 
@@ -14,11 +14,15 @@ Mock 指用本地规则和占位素材演示处理流程：文字按规则提取
 
 完整功能和限制见 [功能说明](docs/FEATURES.md)。[模板社区历史需求原型](docs/community-proposal/README.md)保留早期离线讨论，与已合入的真实社区分别说明。
 
-## 2026-12-09 当前进展
+公网演示可显式启用 `LLM_FALLBACK_TO_MOCK=true`：单页分析和整套规划遇到已识别的模型故障或超过等待上限时，转用本地规则，并保存和显示“已自动回退 Mock”警告。默认等待上限60秒；默认严格报错及真实模式缺配置检查仍保留。配置、范围与复验步骤见 [文字模型自动回退](docs/MODEL-FALLBACK.md)。此项代码更新不代表现网已切换。
+
+## 2026-12-10 当前进展
+
+- 已补充可配置的文字模型自动回退。本轮完整后端 **520项**、前端 **82项**通过；本机浏览器用受控HTTP503跑通回退后的六页PPTX和单页PNG下载，刷新及编辑保留Mock提示。普通Mock向导也重新通过，见[本轮验证](docs/acceptance/model-fallback-20261210/README.md)。尚未进行实际模型、公网切换或独立成员验收。
 
 - PR #13–17 已合入：整套规划、事实确认、从确认计划批量建页、图片式 PPTX，以及真实规划 Provider 的服务接线已有实现。
 - 新建 `article_image` 计划未指定风格时，默认使用 `modern` / `article-image-modern-v2`；显式其他风格仍保留，已有计划不自动迁移。
-- 本次演示前收尾实跑 **后端完整475项、前端75项通过**。空正文测试已对齐并保留规划/建页两层拦截；下载会话过期缓存已修补。结果与范围见 [收尾验证](docs/acceptance/hardening-20261209/README.md)，本轮未重跑网页或真实模型。
+- 上轮演示前收尾实跑 **后端完整475项、前端75项通过**。空正文测试已对齐并保留规划/建页两层拦截；下载会话过期缓存已修补。历史结果与范围见 [收尾验证](docs/acceptance/hardening-20261209/README.md)。
 - **整套创作向导已接通**：首页或顶栏“多页演示”→输入资料/主题/页数→大纲与事实确认→批量生成→PPTX/PDF下载。本分支已完成实际浏览器与Mock后端闭环；真实模型及新版公网仍待复验，见 [向导说明](docs/WIZARD.md)。
 - 图片式 PPTX 每页是一张图片，文字不可在 PowerPoint/WPS 中分别编辑；修改内容需回网站重新生成。
 
@@ -63,6 +67,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start_demo.ps1 -SkipInstall
 - [开发、测试与故障排查](docs/DEVELOPMENT.md)
 - [API 说明](docs/API.md)
 - [部署准备、外部服务与数据备份](docs/DEPLOYMENT.md)
+- [文字模型自动回退 Mock](docs/MODEL-FALLBACK.md)
 - [来源署名](NOTICE.md) 与 [源文件快照清单](PUBLICATION.json)
 
 本次发布没有新增项目级开源许可证。中文字体的 [OFL 许可](assets/fonts/OFL.txt) 和 [上游来源](assets/fonts/SOURCE.md) 随文件保留。

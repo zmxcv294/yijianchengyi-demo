@@ -16,7 +16,7 @@
 | `GET /api/v2/plans` | — | 当前会话最近 50 条 |
 | `GET /api/v2/plans/{planId}` | — | 完整计划，含 `outline`、`plan`、`confirmedRevision` |
 | `PATCH /api/v2/plans/{planId}` | `{expectedRevision, rawText?, outline?, style?, pageCount?}` | 修改原文/大纲/主题/页数；`revision+1`，清空计划与确认，回到 `draft` |
-| `POST /api/v2/plans/{planId}/generate` | `{expectedRevision}` | 同步生成（Mock 即时；真实模式受 120 秒超时约束）。成功 `revision+1`，进入 `needs_input` 或 `needs_confirmation` |
+| `POST /api/v2/plans/{planId}/generate` | `{expectedRevision}` | 同步生成；真实规划默认超时120秒，启用自动回退时真实尝试另受回退等待上限约束。成功 `revision+1`，进入 `needs_input` 或 `needs_confirmation` |
 | `POST /api/v2/plans/{planId}/confirm` | `{expectedRevision, confirmedFactIds[]}` | 集中确认；不递增 `revision`；`status=confirmed`，写入不可变快照 |
 | `GET /api/v2/plans/{planId}/snapshot` | — | 只有 `confirmedRevision == revision` 才返回；供角色 D 消费 |
 
@@ -83,13 +83,14 @@
 | 409 | `CONFIRMATION_STALE` | 确认后计划又变化 |
 | 422 | `PLAN_INVALID` | 字段、页数、模板或容量不合法 |
 | 422 | `FACT_MISSING` | 事实未全部确认或原文无法定位 |
-| 503 | `PLAN_GENERATION_FAILED` | 真实模式模型不可用/超时，原稿保留 |
+| 503 | `PLAN_GENERATION_FAILED` | 真实模式模型不可用/超时且未启用自动回退等未恢复情况，原稿保留 |
 
 ## 6. Mock 与真实模式
 
 - 默认 `analysisMode=mock`：按 `标题：`、`时间：`、`地点：`、`主办方：` 标签确定性提取；正文按句拆分并均分到各页；模板取该类型/风格下第一个可用模板。
 - Mock 不截断原文：单句超过模板容量时按容量切分；仍无法满足则返回 `PLAN_INVALID`。
-- 真实模式已接入 `app/providers/plan.py`（角色 C）；本服务只做输入构造、二次校验与确认；真实失败返回 503 `PLAN_GENERATION_FAILED`，不静默回退 Mock。
+- 真实模式已接入 `app/providers/plan.py`（角色 C）；本服务做输入构造、二次校验与确认。默认真实失败返回503 `PLAN_GENERATION_FAILED`；显式启用 `LLM_FALLBACK_TO_MOCK=true` 时，对受支持的模型失败或等待超时改用本地规则，并保存实际 `analysisMode=mock` 和“已自动回退 Mock”警告。详情见 [自动回退说明](MODEL-FALLBACK.md)。
+- 回退不放宽字段、事实、容量和 revision 检查；本地规则遇到显式事实冲突仍拒绝，信息不足仍须补充。真实配置缺失不回退，启动检查继续报错。
 
 ## 7. Provider 对接约定（角色 C）
 

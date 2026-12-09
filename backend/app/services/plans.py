@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from app.errors import ApiError
 from app.models.plans import PlanDocument, PlanFact, PlanPage, PlanTheme
+from app.providers.fallback import fallback_warnings, run_with_fallback
 from app.providers.plan import RealPlanProvider
 from app.services.studio import now, require
 from app.services.templates import TemplateNotFoundError, field_capacity_errors
@@ -412,21 +413,43 @@ async def generate(service, owner, identifier, expected_revision):
     outline_input = json.loads(snapshot["outline_json"]) if snapshot["outline_json"] else []
     if _mode(service) == "real":
         provider = RealPlanProvider()
-        result = await provider.generate(
-            {
-                "rawText": snapshot["raw_text"],
-                "scenario": snapshot["scenario"],
-                "style": snapshot["style"],
-                "pageCount": snapshot["page_count"],
-                "candidateTemplates": _candidate_templates(
-                    service, snapshot["scenario"], snapshot["style"]
-                ),
-                "outline": outline_input,
-            },
-            service.settings,
+        provider_input = {
+            "rawText": snapshot["raw_text"],
+            "scenario": snapshot["scenario"],
+            "style": snapshot["style"],
+            "pageCount": snapshot["page_count"],
+            "candidateTemplates": _candidate_templates(
+                service, snapshot["scenario"], snapshot["style"]
+            ),
+            "outline": outline_input,
+        }
+
+        async def real_plan():
+            result = await provider.generate(provider_input, service.settings)
+            return result["plan"], result["missing"], result["questions"]
+
+        async def mock_plan():
+            # A model rejection can be caused by contradictory source facts.
+            # The deterministic builder must not silently select the first one.
+            for field, labels in FACT_LABELS.items():
+                values = {
+                    match.group(1).strip()
+                    for label in labels
+                    for match in re.finditer(
+                        rf"(?<![\w\u4e00-\u9fff]){label}\s*[：:]\s*([^。；;\n]+)",
+                        snapshot["raw_text"],
+                    )
+                }
+                require(len(values) <= 1, 422, "PLAN_INVALID",
+                        "原文中的关键事实存在冲突，请核对后重新生成", {"field": field})
+            return _build_mock_plan(service, snapshot)
+
+        (plan, missing, questions), notice = await run_with_fallback(
+            service.settings, real_plan, mock_plan,
         )
-        plan, missing, questions = result["plan"], result["missing"], result["questions"]
-        mode = "real"
+        mode = "mock" if notice else "real"
+        if notice:
+            plan["warnings"] = fallback_warnings(plan["warnings"], notice)
     else:
         plan, missing, questions = _build_mock_plan(service, snapshot)
         mode = "mock"

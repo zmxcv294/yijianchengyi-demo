@@ -89,12 +89,12 @@ class Studio:
         self.settings.data_dir.mkdir(parents=True, exist_ok=True)
         self.db.initialize()
         from app.services.accounts import initialize as initialize_accounts
+        from app.services.deck import initialize as initialize_deck
         from app.services.layouts import initialize as initialize_layouts
         from app.services.management import initialize as initialize_management
         from app.services.materials import initialize as initialize_materials
         from app.services.plans import initialize as initialize_plans
         from app.services.projects import initialize as initialize_projects
-        from app.services.deck import initialize as initialize_deck
         from app.services.template_workbench import initialize as initialize_workbench
 
         initialize_accounts(self.db)
@@ -580,7 +580,7 @@ class Studio:
                         task.update(
                             fields=analysis["fields"],
                             analysis=analysis,
-                            analysisMode=self.settings.llm_mode,
+                            analysisMode=getattr(analysis, "analysis_mode", self.settings.llm_mode),
                             revision=task["revision"] + 1,
                             confirmedRevision=None,
                             previewAssetId=None,

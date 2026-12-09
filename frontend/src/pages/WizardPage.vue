@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import { styleLabels } from '../api/types'
+import { modelFallbackWarning } from '../api/modelFallback'
 import type { ProjectPage } from '../api/projects'
 import { useWizard } from '../composables/useWizard'
 
@@ -18,6 +19,7 @@ const queryProject = computed(() => typeof route.query.project === 'string' ? ro
 const stage = computed(() => project.value ? 3 : plan.value?.plan ? 2 : 1)
 const locked = computed(() => !!busy.value || loading.value)
 const recordedMode = computed(() => plan.value?.analysisMode || mode.value)
+const fallbackWarning = computed(() => modelFallbackWarning(plan.value?.analysisMode, plan.value?.plan?.warnings))
 const broken = ref<string[]>([])
 const pageKind = { cover: '封面', content: '正文', closing: '结尾' }
 const factLabels: Record<string, string> = { time: '时间', location: '地点', person: '人物 / 主办方', amount: '金额', contact: '联系方式' }
@@ -65,10 +67,12 @@ async function reloadKeepingInput() {
 
     <div class="wizard-mode" :class="{ mock: recordedMode === 'mock' }">
       <AppIcon :name="recordedMode === 'real' ? 'spark' : 'file'" :size="17" />
-      <span v-if="recordedMode === 'mock'"><strong>Mock 演示</strong>：使用本地规则拆分文字，不调用真实大模型。排版和文件导出实际执行。</span>
-      <span v-else-if="recordedMode === 'real'"><strong>真实模型模式</strong>：规划需等待模型响应；调用失败会明确提示，内容仍需人工核对。</span>
+      <span v-if="recordedMode === 'mock'"><strong>Mock 演示</strong>：{{ plan?.analysisMode === 'mock' ? '本次规划由本地规则生成' : '使用本地规则拆分文字' }}。排版和文件导出实际执行。</span>
+      <span v-else-if="plan?.analysisMode === 'real'"><strong>真实模型规划</strong>：本次规划由真实模型生成，内容仍需人工核对。</span>
+      <span v-else-if="recordedMode === 'real'"><strong>真实模型已配置</strong>：将尝试真实模型规划，内容仍需人工核对。</span>
       <span v-else>正在确认服务模式…</span>
     </div>
+    <p v-if="fallbackWarning" class="wizard-mode mock model-fallback-notice" role="status">{{ fallbackWarning }}</p>
     <ol class="wizard-steps" aria-label="整套创作步骤">
       <li v-for="(label, index) in ['资料与主题', '大纲与事实确认', '生成与下载']" :key="label" :class="{ current: stage === index + 1, complete: stage > index + 1 }" :aria-current="stage === index + 1 ? 'step' : undefined">
         <span>{{ stage > index + 1 ? '✓' : index + 1 }}</span>{{ label }}
