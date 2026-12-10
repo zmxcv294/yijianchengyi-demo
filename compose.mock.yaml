@@ -1,0 +1,7 @@
+# 与当前部署使用的同一份基础 Compose 叠加；保留其项目、数据卷和入口。
+services:
+  app:
+    environment:
+      LLM_MODE: mock
+      IMAGE_MODE: mock
+      LLM_FALLBACK_TO_MOCK: "false"

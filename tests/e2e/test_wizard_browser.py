@@ -35,6 +35,7 @@ def test_wizard_browser(tmp_path):
         PYTHONUTF8="1",
         PYTHONDONTWRITEBYTECODE="1",
         LLM_MODE="mock",
+        LLM_FALLBACK_TO_MOCK="false",
         IMAGE_MODE="mock",
         APP_ENV="test",
         COOKIE_SECURE="false",
@@ -47,7 +48,7 @@ def test_wizard_browser(tmp_path):
     env["PYTHONPATH"] = str(SOURCE / "backend") + os.pathsep + env.get("PYTHONPATH", "")
     report = {
         "scope": "Actual browser + actual local backend; isolated synthetic data; all model calls Mock",
-        "businessBaseline": "95f60fe00bc507cf304de8e3bf95196ff68d1e9c",
+        "basisCommit": "d9c42502de2f74cc11f072f033e1436e1f49f782",
         "checks": [],
         "passed": False,
     }

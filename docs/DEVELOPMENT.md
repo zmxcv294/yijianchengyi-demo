@@ -1,5 +1,9 @@
 # 开发与测试
 
+本轮基于PR #22、#24、#23合并后的 `d9c42502de2f74cc11f072f033e1436e1f49f782` 检查纯Mock集成；PR #21尚未合并。课堂步骤与公网升级边界见 [Mock演示指南](MOCK-DEMO.md)。纯Mock不依赖Mac、本地模型或SSH隧道；实际测试计数按本轮输出记录，历史结果不能代替合并后复验。
+
+本轮完整后端522项、前端88项、浏览器3项及前端typecheck/lint/build通过。新增纯Mock单页PNG、六页PPTX检查未请求模型端点；受控503回退测试另行记录。完整范围见 [集成验证](acceptance/integrated-mock-20261210/README.md)。
+
 ## 依赖和目录
 
 后端要求 **Python 3.12**（项目约束为 `>=3.12,<3.13`），通过 uv 和 `backend/uv.lock` 安装；前端使用 Node.js 22、npm 和 `frontend/package-lock.json`。渲染及浏览器 E2E 还需要 Playwright Chromium。首次安装需要联网。
@@ -28,7 +32,7 @@ v1 生成类型保留于 `frontend/src/types/api.d.ts`；v2 的显式类型扩�
 powershell -ExecutionPolicy Bypass -File .\scripts\start_demo.ps1
 ```
 
-脚本显式选用文字 Mock、图片 Mock、开发验证码，只监听 `127.0.0.1`；先构建前端，再生成缺失缩略图，最后启动后端并提供前端页面。无需 API Key。安装完成后的启动可加 `-SkipInstall`，端口冲突可加 `-Port 8001`。
+脚本显式选用文字 Mock、图片 Mock、开发验证码，只监听 `127.0.0.1`；先构建前端，再生成缺失缩略图，最后启动后端并提供前端页面。无需API Key、Mac或SSH隧道。安装完成后的启动可加 `-SkipInstall`，端口冲突可加 `-Port 8001`。
 
 ## Linux：手动启动同一套服务
 
@@ -42,7 +46,7 @@ cd ../backend
 uv sync --frozen
 uv run --frozen playwright install --with-deps chromium
 
-export LLM_MODE=mock IMAGE_MODE=mock VERIFICATION_MODE=development
+export LLM_MODE=mock IMAGE_MODE=mock LLM_FALLBACK_TO_MOCK=false VERIFICATION_MODE=development
 export APP_ENV=development COOKIE_SECURE=false
 export APP_ALLOWED_ORIGINS=http://127.0.0.1:8000
 export DATA_DIR=./data DATABASE_PATH=./data/app.db
@@ -54,6 +58,8 @@ uv run --frozen uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 ## 本机 Ollama 结构化输出
 
+本节用于后续真实模型验真，本次纯Mock演示无需执行。真实模式配置不证明模型已被实际调用，验收应检查任务/计划的实际模式和调用证据。
+
 后端与 Ollama 运行在同一台机器时，可在后端进程环境中设置 `LLM_MODE=real`、`LLM_LOCAL_STRUCTURED=true`、`LLM_BASE_URL=http://127.0.0.1:11434/v1` 和已安装的 `LLM_MODEL`。现有 real 配置仍要求 `LLM_API_KEY` 非空；Ollama 本机服务忽略此值，它不提供身份认证。仅启用时允许使用 `127.0.0.1` 或 `::1` 回环 HTTP，本机服务不要公开暴露。关闭该开关时远程模式仍要求 HTTPS，并使用原有 JSON 输出格式。
 
 本模式会发送项目 Analysis 的 JSON Schema 并在后端重新验证输出；Schema 约束不保证事实分类正确，关键事实仍需人工确认。Docker 内的回环地址属于容器本身，此配置不适用于连接宿主机上的 Ollama。
@@ -64,7 +70,7 @@ uv run --frozen uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 文字分析请求只发送模板标识、类型、风格和字段的 `label/question/required/requiredFor/maxChars`；坐标、字体、颜色、画布及图片槽等排版参数保留在服务端。未选模板时仍提供当前类型下全部合法候选，不通过强制风格或减少候选绕过模型容量限制；已选旧版模板使用该版本的真实字段约束。模型返回后，服务端继续用完整模板做事实、容量和必填校验。
 
-上游明确返回上下文超限时，页面会提示“真实模型上下文容量不足”，不展示上游原始响应。`LLM_LOCAL_MAX_TOKENS` 是输出预算，不是模型上下文窗口；长原文仍可能超过实际可用容量，应先精简输入或由模型维护者评估上下文配置，不静默截断原文、删除事实或切回 Mock。故障复现及回归范围见 [本地模型上下文修复](maintenance/local-provider-context.md)。
+上游明确返回上下文超限时，严格模式会提示真实模型错误，不展示上游原始响应。`LLM_LOCAL_MAX_TOKENS` 是输出预算，不是模型上下文窗口；长原文仍可能超过实际可用容量，应先精简输入或由模型维护者评估上下文配置，不静默截断原文或删除事实。显式启用自动回退时，受支持的模型故障可转为有标识的本地规则结果，见 [回退说明](MODEL-FALLBACK.md)。原故障复现及回归范围见 [本地模型上下文修复](maintenance/local-provider-context.md)。
 
 ## 前端热更新开发
 
@@ -81,7 +87,7 @@ Windows PowerShell 若拦截 `npm.ps1`，使用 `npm.cmd` 执行相同命令；�
 
 ## 可复现检查
 
-以下是实际测试入口。2026-11-20 在公开源码目录复跑前端 21 项、浏览器 6 项；后端 343 项是 2026-11-17 的历史验证，本轮未重跑。数量随代码变化，新的环境应以自己的命令输出为准。公开快照不含原项目的成员计分或内部验收检查。
+以下提供可复现测试入口。历史结果见 [验证记录](VALIDATION.md)和各验收目录；本轮合并后的Mock集成检查以实际命令输出为准，不沿用早期测试数量。公开快照不含原项目的成员计分或内部验收检查。
 
 后端（在 `backend/`）：
 
@@ -110,7 +116,15 @@ npm run build
 uv run --frozen pytest ../tests/e2e/test_demo_browser.py -q
 ```
 
-这 6 项覆盖上传、PNG/JPG 实际解码和尺寸、刷新、缺失补齐、自动保存、多标签冲突、移动视口重试、公众号配图导出，以及预览加载失败后重新生成恢复。每项创建独立浏览器 context，不操作已打开的用户页面；会在所测服务中创建自己的测试数据，产物默认写入 `data/browser-validation/`。更换地址可设置 `DEMO_BASE_URL`，例如 Linux 的 `DEMO_BASE_URL=http://127.0.0.1:8001 uv run --frozen pytest ../tests/e2e/test_demo_browser.py -q`。设置 `DEMO_ARTIFACTS_DIR` 可将截图、下载及记录写入独立目录；建议使用独立测试服务和数据目录。
+这组测试覆盖上传、PNG/JPG实际解码和尺寸、刷新、缺失补齐、自动保存、多标签冲突、移动视口重试、公众号配图导出，以及预览加载失败后重新生成恢复。每项创建独立浏览器context，不操作已打开的用户页面；会在所测服务中创建自己的测试数据，产物默认写入 `data/browser-validation/`。更换地址可设置 `DEMO_BASE_URL`，例如 Linux 的 `DEMO_BASE_URL=http://127.0.0.1:8001 uv run --frozen pytest ../tests/e2e/test_demo_browser.py -q`。设置 `DEMO_ARTIFACTS_DIR` 可将截图、下载及记录写入独立目录；使用独立测试服务和数据目录，不直接在现网跑会写入数据的测试。
+
+多页向导浏览器检查：先构建前端并安装Chromium，再从`backend/`执行：
+
+```sh
+uv run --frozen pytest ../tests/e2e/test_wizard_browser.py -q
+```
+
+该测试自行启动回环端口、临时数据库和新浏览器会话，验证Mock六页流程；不依赖已启动的公网或本机模型。实际数量和文件打开检查分别记录，图片式PPTX不具备对象级编辑。
 
 HTTP 流程验证和导出快照校验也从 `backend/` 执行：
 

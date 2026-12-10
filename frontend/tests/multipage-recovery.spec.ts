@@ -182,6 +182,36 @@ describe('STATIC-M02 轮询失败后不再静默停更', () => {
     expect(state.error.value).toBe('')
     expect(mocks.status).toHaveBeenCalled()
   })
+
+  it('shares recovery while the detail request is pending and starts only one status loop', async () => {
+    mocks.detail.mockResolvedValue(projectOf([renderingPage()]))
+    mocks.status.mockRejectedValue(new ApiError(503, 'SERVICE_UNAVAILABLE', '服务暂时不可用'))
+    const state = active.run(() => useProject())!
+    await state.load('proj')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(state.pollFailed.value).toBe(true)
+
+    let resolveDetail!: (value: Project) => void
+    const pendingDetail = new Promise<Project>(resolve => { resolveDetail = resolve })
+    mocks.detail.mockReset()
+    mocks.detail.mockReturnValueOnce(pendingDetail).mockResolvedValue(projectOf([finishedPage()]))
+    mocks.status.mockReset()
+    mocks.status.mockResolvedValue(statusOf([finishedPage()]))
+    try {
+      const first = state.resumePolling()
+      const second = state.resumePolling()
+      expect(mocks.detail).toHaveBeenCalledTimes(1)
+      resolveDetail(projectOf([renderingPage()]))
+      await Promise.all([first, second])
+      await flushPromises()
+      expect(mocks.status).toHaveBeenCalledTimes(1)
+      expect(state.project.value?.pages[0].previewFresh).toBe(true)
+      expect(state.pollFailed.value).toBe(false)
+      expect(state.polling.value).toBe(false)
+    } finally {
+      resolveDetail(projectOf([finishedPage()]))
+    }
+  })
 })
 
 describe('STATIC-M01 坏图标记随新预览失效并可单独重试', () => {
@@ -255,5 +285,44 @@ describe('STATIC-M03 项目列表失败不再被当成空结果', () => {
     expect(wrapper.text()).not.toContain('多页项目列表加载失败')
     expect(wrapper.text()).toContain('项目甲')
     wrapper.unmount()
+  })
+
+  it('preserves an existing project list when a later reload fails, then replaces it on recovery', async () => {
+    const item = {
+      id: 'proj-a', title: '已保存的项目甲', scenario: 'poster', revision: 1,
+      pageCount: 2, coverAssetId: null, createdAt: '2026-12-09T00:00:00Z',
+      updatedAt: '2026-12-09T00:00:00Z',
+    }
+    // 普通作品暂时失败时，用户仍能看到已成功读取的多页项目并点击重新加载。
+    mocks.tasks.mockRejectedValueOnce(new ApiError(503, 'SERVICE_UNAVAILABLE', '作品列表暂不可用'))
+      .mockResolvedValue({ items: [] })
+    mocks.list.mockResolvedValueOnce({ items: [item] })
+      .mockRejectedValueOnce(new ApiError(503, 'SERVICE_UNAVAILABLE', '项目服务暂不可用'))
+      .mockResolvedValueOnce({ items: [{ ...item, title: '恢复后的项目甲' }] })
+    const wrapper = mount(HistoryPage, {
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    })
+    try {
+      await flushPromises()
+      expect(wrapper.findAll('.project-card')).toHaveLength(1)
+      expect(wrapper.text()).toContain('已保存的项目甲')
+      const reload = wrapper.findAll('button').find(button => button.text() === '重新加载')!
+      await reload.trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('多页项目列表加载失败')
+      expect(wrapper.text()).toContain('上一次成功读取的项目')
+      expect(wrapper.findAll('.project-card')).toHaveLength(1)
+      expect(wrapper.text()).toContain('已保存的项目甲')
+      const retry = wrapper.findAll('button').find(button => button.text() === '重试加载项目')!
+      await retry.trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).not.toContain('多页项目列表加载失败')
+      expect(wrapper.text()).not.toContain('已保存的项目甲')
+      expect(wrapper.text()).toContain('恢复后的项目甲')
+      expect(wrapper.findAll('.project-card')).toHaveLength(1)
+      expect(mocks.list).toHaveBeenCalledTimes(3)
+    } finally {
+      wrapper.unmount()
+    }
   })
 })

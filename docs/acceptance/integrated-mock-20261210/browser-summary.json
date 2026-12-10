@@ -1,0 +1,55 @@
+{
+  "basisCommit": "d9c42502de2f74cc11f072f033e1436e1f49f782",
+  "reports": [
+    {
+      "scope": "Local browser + actual backend + synthetic local HTTP 503; no external model",
+      "configuredMode": "mock",
+      "checks": [
+        "deck: Mock origin, explicit facts, six-page PPTX, refresh and editor mode",
+        "single: explicit facts, real PNG render and download, correct mode after refresh"
+      ],
+      "passed": true,
+      "pageErrors": [],
+      "syntheticModelRequests": 0
+    },
+    {
+      "scope": "Local browser + actual backend + synthetic local HTTP 503; no external model",
+      "configuredMode": "real",
+      "checks": [
+        "deck: Mock origin, explicit facts, six-page PPTX, refresh and editor mode",
+        "single: explicit facts, real PNG render and download, correct mode after refresh"
+      ],
+      "passed": true,
+      "pageErrors": [],
+      "syntheticModelRequests": 2
+    },
+    {
+      "scope": "Actual browser + actual local backend; isolated synthetic data; all model calls Mock",
+      "basisCommit": "d9c42502de2f74cc11f072f033e1436e1f49f782",
+      "checks": [
+        {
+          "name": "six-page-browser-flow",
+          "passed": true,
+          "pages": 6,
+          "fromPlanPosts": 2,
+          "factsRequireExplicitChecks": true,
+          "outlineEditInvalidatesChecks": true,
+          "reloadRestoresProject": true,
+          "lostWriteResponseRetryCreatesOnlyOneProject": true,
+          "pptxAndPdfDownloads": true,
+          "editorAndWorkspaceHandoff": true,
+          "mobileNoOverflow": true
+        },
+        {
+          "name": "missing-information-and-session-draft",
+          "passed": true,
+          "refreshRetainsUnsavedInput": true,
+          "missingCannotConfirm": true
+        }
+      ],
+      "passed": true,
+      "pageErrors": [],
+      "pptxSha256": "c2dbb50398d643a0b8517d2fe68dd8d607fcd2206a72f1af54cdcad3a31f4973"
+    }
+  ]
+}

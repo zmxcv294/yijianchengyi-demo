@@ -1,0 +1,151 @@
+{
+  "basisCommit": "d9c42502de2f74cc11f072f033e1436e1f49f782",
+  "checkedDateAsiaShanghai": "2026-12-10",
+  "backend": {
+    "tests": 522,
+    "passed": 522,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 248.31,
+    "exitCode": 0,
+    "scope": "Complete backend/tests suite; Mock/fake providers, no external model"
+  },
+  "frontend": {
+    "basisCommit": "d9c42502de2f74cc11f072f033e1436e1f49f782",
+    "changedFiles": [
+      "frontend/src/composables/useProject.ts",
+      "frontend/tests/multipage-recovery.spec.ts"
+    ],
+    "sourceSha256": {
+      "frontend/src/composables/useProject.ts": "51d3a862b72a08b01958feae39c68f1ef9b93cbb8eb10370400e9a90f47d4d18",
+      "frontend/tests/multipage-recovery.spec.ts": "5a88f7c9cfbedc0096832b5e4acfa1a04d0034dd09b947d2d63d652a6368e514"
+    },
+    "targetedBefore": {
+      "tests": 6,
+      "passed": 5,
+      "failed": 1,
+      "reason": "Concurrent resume produced two detail requests; expected one"
+    },
+    "targetedAfter": {
+      "tests": 6,
+      "passed": 6,
+      "failed": 0,
+      "seconds": 1.38
+    },
+    "fullFrontend": {
+      "tests": 88,
+      "passed": 88,
+      "failed": 0,
+      "testFiles": 11,
+      "seconds": 2.75,
+      "exitCode": 0
+    },
+    "typecheckExitCode": 0,
+    "lintExitCode": 0,
+    "buildExitCode": 0,
+    "viteBuildSeconds": 1.13,
+    "install": {
+      "exitCode": 0,
+      "command": "npm ci --offline --no-audit --no-fund",
+      "packages": 286,
+      "warnings": "Existing abbrev/nopt engine mismatch and deprecated package warnings preserved; locks unchanged"
+    },
+    "historyBusinessCodeChanged": false,
+    "externalModelCalls": false,
+    "publicDeploymentPerformed": false,
+    "githubWrites": false,
+    "note": "AI implementation and local verification, not independent member acceptance"
+  },
+  "browser": {
+    "tests": 3,
+    "passed": 3,
+    "seconds": 105.38,
+    "exitCode": 0,
+    "pureMockSyntheticModelRequests": 0
+  },
+  "strictModelTestAdjustment": {
+    "basisCommit": "d9c42502de2f74cc11f072f033e1436e1f49f782",
+    "changedFiles": {
+      "backend/tests/test_plan_provider_recovery.py": "3eb4726bac2de845e050cb38fb4cd29743badbb0291c76802ef6d5988ba61a5c",
+      "docs/acceptance/plan-real-a697-20261210/README.md": "58e70916cabfe8568ac806aaf2087adbc25d7413dff239e3ff894cab2e33e0c6",
+      "docs/acceptance/plan-real-a697-20261210/planning_http_smoke.py": "a631673b9aaedf8d21869d4fc784b0cf700aea032041d922c768cad8c661b010",
+      "docs/acceptance/plan-real-a697-20261210/recovery_smoke.py": "d5810a43684017d64ee1a85a1f16c3f5008466058a478dd97cb0c2ed5c9f32de",
+      "docs/acceptance/plan-real-a697-20261210/stale_real_smoke.py": "8503e6a514d791e45eea9d0cdfb80340925394ee99f3291a361e440ad192818d"
+    },
+    "historicalEvidenceFilesPreserved": 4,
+    "tests": {
+      "recovery-inherited-true": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "related": {
+        "passed": 59,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "ruffExitCode": 0,
+    "smokeAssertions": {
+      "scope": "Smoke script control flow with fake HTTP; no actual model, server or public endpoint",
+      "checks": [
+        {
+          "name": "exact-time-passes",
+          "exitCode": 0,
+          "passed": true,
+          "syntheticHttpCalls": 5,
+          "missingCaseIssues": []
+        },
+        {
+          "name": "historical-extra-body-rejected",
+          "exitCode": 1,
+          "passed": true,
+          "syntheticHttpCalls": 5,
+          "missingCaseIssues": [
+            "缺失清单与场景不一致：不接受额外的 body 或其他必填追问",
+            "追问字段与预期缺失清单不一致",
+            "缺失时间场景未准确提示唯一必填项 time"
+          ]
+        },
+        {
+          "name": "planning_http_smoke.py:reject-inherited-true-before-http",
+          "passed": true,
+          "syntheticHttpCalls": 0
+        },
+        {
+          "name": "stale_real_smoke.py:reject-inherited-true-before-http",
+          "passed": true,
+          "syntheticHttpCalls": 0
+        }
+      ],
+      "recoveryChildEnvironmentExplicitFalse": true,
+      "passed": true
+    },
+    "limitations": [
+      "No actual model or public deployment operation",
+      "Existing locked Python3.12 environment plus isolated3PPTX dependencies, not a fresh frozen install",
+      "One existing Starlette/httpx deprecation warning in each pytest run",
+      "Strict-mode client preflight does not inspect or change a running backend environment"
+    ]
+  },
+  "composeMockCheck": {
+    "scope": "YAML structure and exact3environment overrides",
+    "passed": true,
+    "linuxDockerExecuted": false
+  },
+  "snapshotBeforeIntegrationFix": {
+    "exitCode": 1,
+    "stalePaths": [
+      "frontend/src/composables/useProject.ts",
+      "frontend/src/pages/HistoryPage.vue",
+      "frontend/src/pages/ProjectPage.vue"
+    ]
+  },
+  "limitations": [
+    "Existing locked Python3.12 environment + isolated3PPTX dependencies; not a fresh frozen install",
+    "Existing dependency/engine/deprecation warnings retained; no new dependency audit",
+    "No actual model, Linux Docker, public deployment or independent-member acceptance"
+  ]
+}

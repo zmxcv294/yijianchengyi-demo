@@ -2,7 +2,7 @@
 
 把活动文字、模板和图片整理成海报或公众号配图。前端使用 Vue 3、TypeScript 和 Vite，后端使用 FastAPI、SQLite、Pillow 与 Chromium 排版。
 
-本仓库由独立源码快照持续开发，保留来源署名。本轮在 [`a697a0a`](https://github.com/zmxcv294/yijianchengyi-demo/commit/a697a0a23477f33f1c785eb2245faa270465303b)基线上补充可选的文字模型自动回退（2026-12-10）。上轮被测文件摘要见 [收尾验证](docs/acceptance/hardening-20261209/README.md)；该历史结果不替代本轮验证。各人负责范围、证据和下一步见 [成员任务与进度公示](docs/PROGRESS.md)。
+本仓库由独立源码快照持续开发，保留来源署名。本轮在 [`d9c4250`](https://github.com/zmxcv294/yijianchengyi-demo/commit/d9c42502de2f74cc11f072f033e1436e1f49f782)基线上进行合并后的Mock集成验证（2026-12-10）：PR #22、#24、#23已合入，#21尚未合并。各人负责范围、证据和下一步见 [成员任务与进度公示](docs/PROGRESS.md)。
 
 演示入口：[公网演示](https://113.44.46.58/)。2026-12-09 的健康检查报告 `mock`；该历史检查不能证明当前线上版本。本轮没有切换公网，GitHub 最新代码与现网版本需分别确认。
 
@@ -14,11 +14,12 @@ Mock 指用本地规则和占位素材演示处理流程：文字按规则提取
 
 完整功能和限制见 [功能说明](docs/FEATURES.md)。[模板社区历史需求原型](docs/community-proposal/README.md)保留早期离线讨论，与已合入的真实社区分别说明。
 
-公网演示可显式启用 `LLM_FALLBACK_TO_MOCK=true`：单页分析和整套规划遇到已识别的模型故障或超过等待上限时，转用本地规则，并保存和显示“已自动回退 Mock”警告。默认等待上限60秒；默认严格报错及真实模式缺配置检查仍保留。配置、范围与复验步骤见 [文字模型自动回退](docs/MODEL-FALLBACK.md)。此项代码更新不代表现网已切换。
+**当前先采用纯Mock演示**，无需Mac、本地模型或SSH隧道，也不用等待真实调用失败。课堂操作、本地启动和公网候选升级要求见 [Mock演示指南](docs/MOCK-DEMO.md)。可选的文字模型自动回退另见 [配置说明](docs/MODEL-FALLBACK.md)；源码更新不代表现网已切换。
 
 ## 2026-12-10 当前进展
 
-- 已补充可配置的文字模型自动回退。本轮完整后端 **520项**、前端 **82项**通过；本机浏览器用受控HTTP503跑通回退后的六页PPTX和单页PNG下载，刷新及编辑保留Mock提示。普通Mock向导也重新通过，见[本轮验证](docs/acceptance/model-fallback-20261210/README.md)。尚未进行实际模型、公网切换或独立成员验收。
+- PR #22、#24、#23已合入 `main`。本轮完整后端522项、前端88项、浏览器3项回归通过，前端typecheck、lint、build通过；新增纯Mock单页PNG及六页PPTX检查的模型端点调用数为0。完整范围见 [合并后Mock集成验证](docs/acceptance/integrated-mock-20261210/README.md)。最新代码尚未在本轮部署到公网，健康接口的模式不能代替源码SHA。
+- 自动回退开发轮的后端520项、前端82项，以及受控HTTP503后的浏览器结果，保留为[历史验证](docs/acceptance/model-fallback-20261210/README.md)，不作为本轮合并后结果。
 
 - PR #13–17 已合入：整套规划、事实确认、从确认计划批量建页、图片式 PPTX，以及真实规划 Provider 的服务接线已有实现。
 - 新建 `article_image` 计划未指定风格时，默认使用 `modern` / `article-image-modern-v2`；显式其他风格仍保留，已有计划不自动迁移。
@@ -26,7 +27,7 @@ Mock 指用本地规则和占位素材演示处理流程：文字按规则提取
 - **整套创作向导已接通**：首页或顶栏“多页演示”→输入资料/主题/页数→大纲与事实确认→批量生成→PPTX/PDF下载。本分支已完成实际浏览器与Mock后端闭环；真实模型及新版公网仍待复验，见 [向导说明](docs/WIZARD.md)。
 - 图片式 PPTX 每页是一张图片，文字不可在 PowerPoint/WPS 中分别编辑；修改内容需回网站重新生成。
 
-详见 [功能边界](docs/FEATURES.md)、[规划服务](docs/PLAN.md)、[建页与导出](docs/DECK.md) 和 [本轮证据](docs/acceptance/status-20261209-ba39d13/README.md)。
+详见 [功能边界](docs/FEATURES.md)、[规划服务](docs/PLAN.md)、[建页与导出](docs/DECK.md) 和 [历史检查证据](docs/acceptance/status-20261209-ba39d13/README.md)。
 
 ## Windows 快速启动
 
@@ -60,13 +61,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start_demo.ps1 -SkipInstall
 
 ## 测试与文档
 
-最新核验与历史结果分列于 [验证记录](docs/VALIDATION.md)。2026-11-20 的依赖审计属于历史记录，本轮没有重新执行 npm 审计、前端构建或浏览器验收。默认启动脚本显式使用 Mock；真实服务配置与实际推理需另行复验。
+历史核验见 [验证记录](docs/VALIDATION.md)及对应验收目录，结果均绑定各自代码与环境。本轮执行合并后的Mock集成检查，不沿用旧测试数；2026-11-20的依赖审计仍为历史记录。默认启动脚本显式使用Mock，真实服务配置与实际推理需另行复验。
 
 - [成员任务与进度公示](docs/PROGRESS.md)
 - [功能与原需求剩余差距](docs/FEATURES.md)
 - [开发、测试与故障排查](docs/DEVELOPMENT.md)
 - [API 说明](docs/API.md)
 - [部署准备、外部服务与数据备份](docs/DEPLOYMENT.md)
+- [纯Mock课堂演示与升级准备](docs/MOCK-DEMO.md)
 - [文字模型自动回退 Mock](docs/MODEL-FALLBACK.md)
 - [来源署名](NOTICE.md) 与 [源文件快照清单](PUBLICATION.json)
 

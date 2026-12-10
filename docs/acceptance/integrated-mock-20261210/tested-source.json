@@ -1,0 +1,15 @@
+{
+  "basisCommit": "d9c42502de2f74cc11f072f033e1436e1f49f782",
+  "normalization": "UTF8 text normalized LF",
+  "files": {
+    "backend/tests/test_plan_provider_recovery.py": "3eb4726bac2de845e050cb38fb4cd29743badbb0291c76802ef6d5988ba61a5c",
+    "compose.mock.yaml": "2e58b7356d5be03f240c030f2fd6afe47e079ec233176bc2f7841dfdf641c119",
+    "docs/acceptance/plan-real-a697-20261210/planning_http_smoke.py": "a631673b9aaedf8d21869d4fc784b0cf700aea032041d922c768cad8c661b010",
+    "docs/acceptance/plan-real-a697-20261210/recovery_smoke.py": "d5810a43684017d64ee1a85a1f16c3f5008466058a478dd97cb0c2ed5c9f32de",
+    "docs/acceptance/plan-real-a697-20261210/stale_real_smoke.py": "8503e6a514d791e45eea9d0cdfb80340925394ee99f3291a361e440ad192818d",
+    "frontend/src/composables/useProject.ts": "51d3a862b72a08b01958feae39c68f1ef9b93cbb8eb10370400e9a90f47d4d18",
+    "frontend/tests/multipage-recovery.spec.ts": "5a88f7c9cfbedc0096832b5e4acfa1a04d0034dd09b947d2d63d652a6368e514",
+    "tests/e2e/test_model_fallback_browser.py": "969d0aaad46d004a923e05ea8953c0d958d4d6a0ad7dfcf3d0258999956cd644",
+    "tests/e2e/test_wizard_browser.py": "11833fed6349513b3e188cb5899252b44c38e48b9bf0cd01fc61a278c998f41f"
+  }
+}

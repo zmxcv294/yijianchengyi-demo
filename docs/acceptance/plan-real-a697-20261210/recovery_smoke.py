@@ -16,6 +16,7 @@ env.update(
     {
         "PYTHONDONTWRITEBYTECODE": "1",
         "LLM_MODE": "real",
+        "LLM_FALLBACK_TO_MOCK": "false",
         "LLM_LOCAL_STRUCTURED": "true",
         "LLM_LOCAL_DISABLE_THINKING": "true",
         "LLM_PLAN_TIMEOUT_SECONDS": "420",
