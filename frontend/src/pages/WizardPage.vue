@@ -12,7 +12,7 @@ const router = useRouter()
 const wizard = useWizard((planId, projectId) => router.replace({ name: 'WizardDetail', params: { planId },
   query: projectId ? { project: projectId } : {} }))
 const { plan, project, rawText, style, pageCount, outline, checkedFacts, recent, loading, busy, error,
-  requestId, listError, draftNote, notice, mode, polling, elapsed, conflicted, inputDirty, dirty,
+  requestId, listError, draftNote, notice, mode, polling, pollFailed, elapsed, conflicted, inputDirty, dirty,
   confirmed, canConfirm, canExport } = wizard
 const planId = computed(() => typeof route.params.planId === 'string' ? route.params.planId : '')
 const queryProject = computed(() => typeof route.query.project === 'string' ? route.query.project : '')
@@ -81,7 +81,8 @@ async function reloadKeepingInput() {
 
     <div v-if="error" class="error-card wizard-alert" role="alert">
       <AppIcon name="warning" /><div><strong>{{ error }}</strong><small v-if="requestId">请求编号：{{ requestId }}</small>
-        <button v-if="project && !conflicted" class="text-button" :disabled="locked" @click="wizard.refreshProject()">刷新进度</button>
+        <button v-if="pollFailed" class="text-button" :disabled="locked" @click="wizard.resumePolling()">{{ polling ? '正在恢复…' : '恢复进度' }}</button>
+        <button v-else-if="project && !conflicted" class="text-button" :disabled="locked" @click="wizard.refreshProject()">刷新进度</button>
         <button v-else class="text-button" :disabled="locked" @click="reloadKeepingInput">重新载入并保留输入</button>
       </div>
     </div>

@@ -26,9 +26,12 @@ export function useWizard(address: Address) {
   const notice = ref('')
   const mode = ref<'mock' | 'real' | null>(null)
   const polling = ref(false)
+  /** 轮询连续失败达到上限后置真：进度不再自动更新，但计划、项目与已生成结果都保留。 */
+  const pollFailed = ref(false)
   const elapsed = ref(0)
   const conflicted = ref(false)
   let context = 0
+  let pollFailures = 0
   let disposed = false
   let scope = ''
   let pollTimer: ReturnType<typeof setTimeout> | undefined
@@ -109,6 +112,7 @@ export function useWizard(address: Address) {
     busy.value = ''
     error.value = ''; requestId.value = ''; notice.value = ''; draftNote.value = ''; listError.value = ''
     plan.value = null; project.value = null; recent.value = []; checkedFacts.value = []; conflicted.value = false
+    pollFailures = 0; pollFailed.value = false
     rawText.value = ''; style.value = 'modern'; pageCount.value = 6; outline.value = []
     try {
       const [, health] = await Promise.all([ensureSession(), api.health()])
@@ -214,12 +218,16 @@ export function useWizard(address: Address) {
       schedulePoll()
     })
   }
-  function schedulePoll() {
+  function schedulePoll(delay = 1500) {
     stopPolling()
     if (!project.value?.pages.some(page => page.activeJob)) return
     polling.value = true
-    pollTimer = setTimeout(() => { void refreshProject(true) }, 1500)
+    pollTimer = setTimeout(() => { void refreshProject(true) }, delay)
   }
+  /**
+   * 读取项目进度。单次失败不再直接停止：连续失败最多重试 3 次（间隔 1s、2s），
+   * 仍失败才停止并保留明确错误，由 resumePolling() 手动恢复。
+   */
   async function refreshProject(quiet = false) {
     const id = project.value?.id
     const token = context
@@ -229,10 +237,30 @@ export function useWizard(address: Address) {
       const value = await projects.detail(id)
       if (!current(token) || project.value?.id !== id) return
       project.value = value
+      pollFailures = 0
+      pollFailed.value = false
       schedulePoll()
     } catch (cause) {
-      if (current(token)) { stopPolling(); report(cause); notice.value = '读取进度中断，已有项目保留。请点击“刷新进度”继续。' }
+      if (!current(token)) return
+      pollFailures += 1
+      if (pollFailures < 3) {
+        // 保留现有项目与已生成结果，短暂退避后再试
+        schedulePoll(1000 * pollFailures)
+        return
+      }
+      stopPolling()
+      pollFailed.value = true
+      report(cause)
+      notice.value = '读取进度中断，页面可能仍在生成。请点「恢复进度」继续查看；已生成的结果不受影响。'
     }
+  }
+  /** 手动恢复：重新读取详情；若仍有生成任务就把轮询接上。 */
+  async function resumePolling() {
+    if (polling.value) return
+    pollFailed.value = false
+    pollFailures = 0
+    notice.value = ''
+    await refreshProject()
   }
   async function retry(pageId?: string) {
     if (!project.value || dirty.value || conflicted.value) return
@@ -263,6 +291,6 @@ export function useWizard(address: Address) {
   }
   onScopeDispose(dispose)
   return { plan, project, rawText, style, pageCount, outline, checkedFacts, recent, loading, busy, error, requestId,
-    listError, draftNote, notice, mode, polling, elapsed, conflicted, inputDirty, dirty, confirmed, canConfirm, canExport,
-    load, generate, confirm, createProject, refreshProject, retry, download }
+    listError, draftNote, notice, mode, polling, pollFailed, elapsed, conflicted, inputDirty, dirty, confirmed, canConfirm, canExport,
+    load, generate, confirm, createProject, refreshProject, resumePolling, retry, download }
 }
