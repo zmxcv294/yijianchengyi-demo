@@ -20,22 +20,33 @@ const verification = ref<Verification | null>(null)
 const importAnonymous = ref(false)
 const registrationConsent = ref(false)
 const logoutConfirm = ref(false)
+const channels = computed(() => identity.value?.verificationChannels)
+const phoneRecovery = computed(() => mode.value === 'reset' &&
+  (channels.value?.sms ?? identity.value?.verificationMode === 'development'))
+const addressLabel = computed(() => {
+  if (mode.value === 'login') return '邮箱或已有账号的手机号'
+  if (!phoneRecovery.value) return '邮箱'
+  return channels.value?.email === false ? '手机号' : '邮箱或手机号'
+})
 const normalized = computed(() => address.value.trim().replace(/^\+86\s*(?=1[3-9]\d{9}$)/, ''))
 const channel = computed(() => {
-  if (/^1[3-9]\d{9}$/.test(normalized.value)) return 'sms'
+  if (phoneRecovery.value && /^1[3-9]\d{9}$/.test(normalized.value)) return 'sms'
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized.value)) return 'email'
   return null
 })
-const channels = computed(() => identity.value?.verificationChannels)
-const closed = computed(() => channels.value && !channels.value.email && !channels.value.sms)
+const closed = computed(() => channels.value?.email === false && !phoneRecovery.value)
 const development = computed(() => identity.value?.verificationMode === 'development' && !closed.value)
 const supported = computed(() => !!identity.value && !!channel.value && channels.value?.[channel.value] !== false)
 const verificationHint = computed(() => {
   if (!identity.value) return '请先重新连接账号服务。'
-  if (closed.value) return '本站暂未开通邮箱和短信验证，无法注册或找回密码。已有账号可登录，也可先匿名创作。'
-  if (channels.value && !channels.value.sms) return '暂未开通短信验证。' + (mode.value === 'reset' ? '仅支持找回邮箱账号。' : '请使用邮箱注册。')
-  if (channels.value && !channels.value.email) return '暂未开通邮箱验证。' + (mode.value === 'reset' ? '仅支持找回手机账号。' : '请使用中国大陆手机号注册。')
-  return '请输入邮箱或中国大陆手机号，手机号可带 +86 前缀。'
+  if (mode.value === 'register') {
+    if (closed.value) return '本站暂未开通邮箱验证，注册已暂停。已有账号可直接登录。'
+    return normalized.value && !channel.value ? '请输入有效的邮箱地址。' : '请使用邮箱注册，验证码将用于确认邮箱归属。'
+  }
+  if (closed.value) return '找回密码暂不可用，请联系管理员。'
+  if (!phoneRecovery.value) return '请输入注册时使用的邮箱。'
+  if (channels.value?.email === false) return '仅支持找回手机账号，请输入原账号的手机号。'
+  return '请输入已有账号的邮箱或中国大陆手机号，手机号可带 +86 前缀。'
 })
 
 // The server shares a resend limit across registration and password reset for one address.
@@ -49,6 +60,9 @@ function refreshCooldown() {
   waitSeconds.value = Math.max(0, Math.ceil((until - Date.now()) / 1000))
   if (waitSeconds.value && mode.value !== 'login') timer = window.setTimeout(refreshCooldown, 1000)
 }
+watch(mode, () => {
+  if (mode.value === 'register' && /^1[3-9]\d{9}$/.test(normalized.value)) address.value = ''
+}, { flush: 'sync' })
 watch([address, mode], () => {
   formRevision++
   registrationConsent.value = false
@@ -150,15 +164,16 @@ onMounted(load)
         <button :disabled="busy" :class="{ selected: mode === 'reset' }" @click="mode = 'reset'">找回密码</button>
       </div>
       <div v-if="mode !== 'login' && development" class="development-notice">
-        <strong>开发验证码模式</strong><p>验证码会直接显示在本页面，仅供本地开发演示。不会发送邮件或短信。</p>
+        <strong>开发验证码模式</strong><p>验证码仅在本页面显示，供本地开发演示，不会实际发送。</p>
       </div>
       <form @submit.prevent="submit">
         <p v-if="mode !== 'login'" id="verification-hint" role="status">{{ verificationHint }}</p>
         <fieldset :disabled="busy || (mode !== 'login' && closed)">
-          <label class="field-label" for="account-address">邮箱或手机号</label>
+          <label class="field-label" for="account-address">{{ addressLabel }}</label>
           <input id="account-address" v-model="address" required maxlength="254" minlength="5"
+            :type="mode !== 'login' && !phoneRecovery ? 'email' : 'text'"
             :aria-describedby="mode !== 'login' ? 'verification-hint' : undefined"
-            autocomplete="username" placeholder="输入邮箱或手机号" />
+            autocomplete="username" :placeholder="'输入' + addressLabel" />
           <template v-if="mode === 'register'">
             <label class="field-label" for="account-nickname">昵称</label>
             <input id="account-nickname" v-model="nickname" required maxlength="40" autocomplete="nickname" />
@@ -177,7 +192,7 @@ onMounted(load)
             </div>
             <div v-if="development && verification?.mode === 'development' && verification.developmentCode" class="development-notice" role="status">
               <strong>本地开发验证码 <span data-testid="development-code">{{ verification.developmentCode }}</span></strong>
-              <p>有效 {{ Math.floor(verification.expiresIn / 60) }} 分钟。未发送真实邮件或短信。</p>
+              <p>有效 {{ Math.floor(verification.expiresIn / 60) }} 分钟。请仅在本页面使用。</p>
             </div>
           </template>
           <label v-if="mode === 'login'" class="consent-row"><input v-model="importAnonymous" type="checkbox" /><span>我同意将当前匿名工作区的 {{ identity?.anonymousTaskCount || 0 }} 份服务端作品及素材导入本账号。未勾选则在退出账号后回到原匿名作品。离线副本不自动导入。</span></label>

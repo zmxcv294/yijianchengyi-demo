@@ -22,7 +22,7 @@ v1 的完整请求/响应定义见 [OpenAPI](../contracts/openapi.json)：
 
 | 路径 | 用途 |
 | --- | --- |
-| `/api/v2/auth/*` | [邮箱及手机验证码](ACCOUNT-VERIFICATION.md)、注册、登录、退出、找回/修改密码、昵称及管理员用户管理 |
+| `/api/v2/auth/*` | [邮箱注册及账号找回](ACCOUNT-VERIFICATION.md)、登录、退出、修改密码、昵称及管理员用户管理 |
 | `/api/v2/tasks/*` | 活动作业恢复、历史重命名/复制/删除、逐对象排版编辑 |
 | `/api/v2/tasks/{taskId}/export` | PNG/JPG/PDF，`scale=1|2` 和当前 `expectedRevision` |
 | `/api/v2/materials/*` | 私有/公共素材、缩略图、收藏、裁剪、生成和非作者审核 |
@@ -31,7 +31,9 @@ v1 的完整请求/响应定义见 [OpenAPI](../contracts/openapi.json)：
 | `/api/v2/jobs/*`、`/api/v2/notifications/*` | 实际排队位置与完成通知 |
 | `/api/v2/admin/*` | 管理员运行诊断及空队列时切换已配置的模型模式 |
 
-开发验证码只在本地开发模式显示，未发送邮件或短信；生产环境拒绝此模式。管理员没有默认密码，只能通过交互式 `scripts/create_admin.py` 创建。作者不能审核自己的素材或模板，普通注册账号不能自助升权。
+`POST /api/v2/auth/verification` 在 `purpose=register` 时和 `POST /api/v2/auth/register` 均仅接受邮箱。手机号请求返回 HTTP 422 和 `VALIDATION_ERROR`，不会发码或创建账号。升级前的手机号注册验证码也不能用于注册。`verificationChannels.sms` 仅表示旧账号的短信找回通道可用。
+
+开发验证码只在本地开发模式显示，未发送邮件或短信。生产环境拒绝此模式。管理员没有默认密码，只能通过交互式 `scripts/create_admin.py` 创建。作者不能审核自己的素材或模板，普通注册账号不能自助升权。
 
 ## 图片与模型边界
 

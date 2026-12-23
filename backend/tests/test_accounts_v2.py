@@ -593,7 +593,7 @@ def test_smtp_unavailable_never_exposes_development_code(tmp_path, monkeypatch, 
             "/api/v2/auth/verification",
             json={
                 "address": "13812345678" if kind == "sms" else "artist@example.com",
-                "purpose": "register",
+                "purpose": "reset" if kind == "sms" else "register",
             },
         )
         assert response.status_code == 503, response.text

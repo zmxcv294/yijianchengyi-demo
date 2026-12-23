@@ -1,4 +1,4 @@
-"""Exercise the two registration transports with no external I/O or credentials."""
+"""Exercise email signup and recovery for existing accounts without external I/O."""
 
 import json
 import re
@@ -7,6 +7,7 @@ import ssl
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -14,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.services import accounts
 
 AUTH = "/api/v2/auth"
 PHONE = "13800000001"
@@ -137,24 +139,18 @@ def outbox(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("recipient", "address", "transport", "options"),
-    [
-        (" Person@EXAMPLE.ORG ", EMAIL, "smtp", MAIL),
-        (EMAIL, EMAIL, "smtp", {**MAIL, "smtp_port": 587}),
-        ("+86 " + PHONE, PHONE, "sms", SMS),
-    ],
+    ("recipient", "mode", "port"),
+    [(" Person@EXAMPLE.ORG ", "smtp", 465), (EMAIL, "live", 587)],
 )
-def test_registration_login_and_reset(tmp_path, outbox, recipient, address, transport, options):
-    with site(tmp_path, mode="smtp" if transport == "smtp" else "live", **options) as client:
+def test_registration_login_and_reset(tmp_path, outbox, recipient, mode, port):
+    address = EMAIL
+    with site(tmp_path, mode=mode, smtp_port=port, **MAIL) as client:
         identity = client.get(f"{AUTH}/me").json()
-        assert identity["verificationChannels"] == {
-            "email": transport == "smtp",
-            "sms": transport == "sms",
-        }
+        assert identity["verificationChannels"] == {"email": True, "sms": False}
         issued = send(client, recipient)
         assert issued.status_code == 200
         assert set(issued.json()) == {"mode", "challengeId", "expiresIn"}
-        assert issued.json()["mode"] == transport
+        assert issued.json()["mode"] == "smtp"
         assert send(client, address, "reset").status_code == 429
         assert len(outbox) == 1
         assert register(client, address, issued.json()["challengeId"], outbox[0]).status_code == 201
@@ -186,14 +182,86 @@ def test_registration_login_and_reset(tmp_path, outbox, recipient, address, tran
         assert client.post(f"{AUTH}/reset-password", json=payload).status_code == 422
 
 
+@pytest.mark.parametrize(
+    ("mode", "env", "providers"),
+    [
+        ("development", "test", {}),
+        ("smtp", "production", MAIL),
+        ("live", "production", SMS),
+        ("live", "production", {**MAIL, **SMS}),
+    ],
+)
+def test_phone_cannot_start_or_complete_registration(tmp_path, outbox, mode, env, providers):
+    with site(tmp_path, mode=mode, env=env, **providers) as client:
+        for recipient in (PHONE, "+86 " + PHONE):
+            result = send(client, recipient)
+            assert result.status_code == 422
+            assert "邮箱" in result.json()["error"]["message"]
+            assert "challengeId" not in result.text and "developmentCode" not in result.text
+        studio = client.app.state.studio
+        with studio.db.transaction() as db:
+            assert db.execute("SELECT count(*) FROM verification_dispatches").fetchone()[0] == 0
+            assert db.execute("SELECT count(*) FROM verification_codes").fetchone()[0] == 0
+            # Simulate a still-valid registration challenge issued before the upgrade.
+            challenge = str(uuid4())
+            accounts._activate_code(db, challenge, PHONE, "register", "123456", datetime.now(UTC))
+        result = register(client, "+86" + PHONE, challenge, "123456")
+        assert result.status_code == 422 and "邮箱" in result.json()["error"]["message"]
+        assert not outbox
+        with studio.db.transaction() as db:
+            assert db.execute("SELECT count(*) FROM accounts").fetchone()[0] == 0
+            assert db.execute("SELECT attempts FROM verification_codes").fetchone()[0] == 0
+
+
+def legacy_phone_account(client):
+    studio = client.app.state.studio
+    token, _ = studio.create_session(None)
+    workspace = accounts.raw_session(studio, token)
+    with studio.db.transaction() as db:
+        db.execute(
+            "INSERT INTO accounts VALUES (?,?,?,'旧账号','user',0,?,?)",
+            (
+                str(uuid4()),
+                PHONE,
+                accounts.password_hash("example-password"),
+                workspace,
+                accounts.now(),
+            ),
+        )
+
+
+def test_legacy_phone_login_without_sms(tmp_path, outbox):
+    with site(tmp_path, **MAIL) as client:
+        legacy_phone_account(client)
+        credentials = {"address": PHONE, "password": "example-password"}
+        assert client.post(f"{AUTH}/login", json=credentials).status_code == 200
+        assert client.get(f"{AUTH}/me").json()["account"]["address"] == PHONE
+        assert not outbox
+
+
+def test_legacy_phone_login_and_reset(tmp_path, outbox):
+    with site(tmp_path, **SMS) as client:
+        legacy_phone_account(client)
+        credentials = {"address": "+86 " + PHONE, "password": "example-password"}
+        assert client.post(f"{AUTH}/login", json=credentials).status_code == 200
+        assert client.post(f"{AUTH}/logout").status_code == 200
+        challenge = send(client, PHONE, "reset").json()
+        assert challenge["mode"] == "sms"
+        credentials["password"] = "changed-password"
+        payload = dict(credentials, code=outbox[0], challengeId=challenge["challengeId"])
+        assert client.post(f"{AUTH}/reset-password", json=payload).status_code == 200
+        assert client.post("/api/session").status_code == 200
+        assert client.post(f"{AUTH}/login", json=credentials).status_code == 200
+
+
 @pytest.mark.parametrize("mode", ["development", "smtp", "live"])
 def test_closed_channels_fail_safely_in_production(tmp_path, mode):
     with site(tmp_path, mode=mode, smtp_password="test-only", sms_provider="huawei") as client:
         me = client.get(f"{AUTH}/me")
         assert me.json()["verificationChannels"] == {"sms": False, "email": False}
         assert "test-only" not in me.text
-        for address in (PHONE, EMAIL):
-            r = send(client, address)
+        for address, purpose in [(PHONE, "reset"), (EMAIL, "register"), (EMAIL, "reset")]:
+            r = send(client, address, purpose)
             assert r.status_code == 503 and "developmentCode" not in r.text
 
 
@@ -204,7 +272,8 @@ def test_failed_sms_does_not_activate_code_or_destroy_previous(
     tmp_path, outbox, monkeypatch, failure
 ):
     with site(tmp_path, **SMS) as client:
-        first = send(client, PHONE).json()
+        legacy_phone_account(client)
+        first = send(client, PHONE, "reset").json()
         age(client)
 
         def fail(url, **kwargs):
@@ -230,15 +299,21 @@ def test_failed_sms_does_not_activate_code_or_destroy_previous(
             return httpx.Response(200, request=httpx.Request("POST", url), json=data)
 
         monkeypatch.setattr(httpx, "post", fail)
-        response = send(client, PHONE)
+        response = send(client, PHONE, "reset")
         assert (
             response.status_code == 503
             and response.json()["error"]["code"] == "VERIFICATION_SEND_FAILED"
         )
         assert "test-only" not in response.text and PHONE not in response.text
         assert "challengeId" not in response.text and "developmentCode" not in response.text
-        assert send(client, PHONE).status_code == 429
-        assert register(client, PHONE, first["challengeId"], outbox[0]).status_code == 201
+        assert send(client, PHONE, "reset").status_code == 429
+        payload = dict(
+            address=PHONE,
+            password="changed-password",
+            challengeId=first["challengeId"],
+            code=outbox[0],
+        )
+        assert client.post(f"{AUTH}/reset-password", json=payload).status_code == 200
 
 
 def test_starttls_failure_never_authenticates(tmp_path, outbox, monkeypatch):
@@ -261,8 +336,8 @@ def test_channel_budget_and_bad_addresses(tmp_path, outbox):
             "A<me@example.org>",
         ]:
             assert send(client, value).status_code == 422
-        assert send(client, PHONE).status_code == 200
-        assert send(client, "13800000002").status_code == 429
+        assert send(client, PHONE, "reset").status_code == 200
+        assert send(client, "13800000002", "reset").status_code == 429
         assert send(client, EMAIL).status_code == 200
         assert len(outbox) == 2
 
@@ -279,7 +354,7 @@ def test_channel_budget_and_bad_addresses(tmp_path, outbox):
 def test_rejects_bad_gateway_without_sending(tmp_path, outbox, gateway):
     with site(tmp_path, **{**SMS, "huawei_sms_endpoint": gateway}) as client:
         assert client.get(f"{AUTH}/me").json()["verificationChannels"]["sms"] is False
-        assert send(client, PHONE).status_code == 503 and not outbox
+        assert send(client, PHONE, "reset").status_code == 503 and not outbox
 
 
 def test_development_challenge_cannot_cross_into_production(tmp_path):
