@@ -77,16 +77,19 @@ def _email_address(value):
     )
 
 
-def normalized_address(address):
+def normalized_address(address, *, registration=False):
     value = address.strip().lower()
     phone = re.fullmatch(r"(?:\+86[ \t]*)?(1[3-9][0-9]{9})", value)
-    if phone:
+    if phone and not registration:
         return phone[1]
     require(
-        bool(re.fullmatch(r"[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,30}", value)),
+        bool(re.fullmatch(r"[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,30}", value))
+        and (not registration or _email_address(value)),
         422,
         "VALIDATION_ERROR",
-        "请输入有效邮箱或中国大陆手机号",
+        "注册仅支持邮箱，请输入有效的邮箱地址"
+        if registration
+        else "请输入有效邮箱或中国大陆手机号",
     )
     return value
 
@@ -277,7 +280,7 @@ def _activate_code(connection, identifier, address, purpose, code, stamp):
 
 
 def issue_code(service, address, purpose):
-    address = normalized_address(address)
+    address = normalized_address(address, registration=purpose == "register")
     settings = service.settings
     development = settings.verification_mode == "development"
     require(
@@ -287,14 +290,14 @@ def issue_code(service, address, purpose):
         "生产环境尚未配置验证码发送服务",
     )
     channel = "email" if "@" in address else "sms"
-    if channel == "email":
+    if channel == "email" and purpose == "reset":
         require(_email_address(address), 422, "VALIDATION_ERROR", "请输入有效的单个邮箱地址")
     channels = verification_channels(settings)
     if not channels[channel]:
         if channel == "sms":
             hint = "，请使用邮箱验证" if channels["email"] else "，请联系管理员"
             raise ApiError(503, "SMS_NOT_CONFIGURED", "短信验证码尚未开通" + hint)
-        hint = "，请使用手机号验证" if channels["sms"] else "，请联系管理员"
+        hint = "，请使用手机号验证" if purpose == "reset" and channels["sms"] else "，请联系管理员"
         raise ApiError(503, "VERIFICATION_NOT_CONFIGURED", "邮件验证码尚未开通" + hint)
 
     identifier, code = str(uuid4()), f"{secrets.randbelow(1000000):06d}"
@@ -378,7 +381,8 @@ def consume_code(service, address, purpose, identifier, code):
 
 
 def register(service, session_id, payload):
-    address = normalized_address(payload.address)
+    # Reject outstanding phone challenges issued by older versions as well.
+    address = normalized_address(payload.address, registration=True)
     digest = password_hash(payload.password)
     consume_code(service, address, "register", str(payload.challenge_id), payload.code)
     with service.db.transaction() as connection:

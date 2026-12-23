@@ -37,7 +37,7 @@ docker compose -p ycy-mock-local -f compose.yaml -f compose.mock.yaml up -d --wa
 
 1. 准备 Linux 主机、域名、TLS 证书和 Docker Compose。当前使用 SQLite 与本地文件，应用只运行一个进程；进程内部默认两个生成 worker，不能把增加 Uvicorn worker 视为容量已达标。
 2. 将 `deploy/production.env.example` 复制到根目录 `.env.production`，在服务器本地填写实际配置。密钥只留在后端环境变量，禁止放入 `VITE_*`、前端、截图或仓库。
-3. `APP_ALLOWED_ORIGINS` 填实际 HTTPS 完整 origin，不带路径。生产 Cookie 使用 Secure、HttpOnly、SameSite=Lax。生产禁止开发验证码。注册及找回密码需按[账号验证配置](ACCOUNT-VERIFICATION.md)启用邮箱或短信。
+3. `APP_ALLOWED_ORIGINS` 填实际 HTTPS 完整 origin，不带路径。生产 Cookie 使用 Secure、HttpOnly、SameSite=Lax。生产禁止开发验证码。新用户注册需按[账号验证配置](ACCOUNT-VERIFICATION.md)启用邮箱验证，无需短信服务。
 4. 审阅 Compose 配置，再构建、补缩略图、启动：
 
    ```sh
@@ -58,7 +58,7 @@ docker compose -p ycy-mock-local -f compose.yaml -f compose.mock.yaml up -d --wa
 | 真实文生图 | HTTPS `/images/generations` 的 `b64_json` 返回；拒绝远程图片 URL，实际解码后进入图库 |
 | 真实图生图 | 供应商协议尚未确定，当前 real 调用明确报配置错误 |
 | 邮箱验证码 | `VERIFICATION_MODE=live`（兼容旧值 `smtp`）及 `SMTP_*`。支持 TLS 直连和 STARTTLS |
-| 手机验证码 | 同一真实发送模式下，配置 `SMS_PROVIDER=huawei` 及华为云消息与短信应用、通道和模板。默认关闭 |
+| 已有手机号账号找回密码 | 仅在需要兼容旧账号时配置 `SMS_PROVIDER=huawei` 及应用、通道和模板。默认关闭。仅开启短信无法注册新账号 |
 
 默认 `LLM_MODE=mock`、`IMAGE_MODE=mock`。本次演示使用Mock覆盖并关闭自动回退，不依赖模型配置；公网账号仍保留原有生产验证码、邮件和Cookie设置。以后切真实模式时，缺配置仍会报错；可显式设置 `LLM_FALLBACK_TO_MOCK=true`，对受支持的文字模型失败或等待超时回退并标注，等待上限默认且最多60秒。生产示例的回退开关不等于现网已生效，详见 [文字模型自动回退](MODEL-FALLBACK.md)。
 
