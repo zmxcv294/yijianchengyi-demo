@@ -14,6 +14,15 @@ COMPLETE = (
     "活动包括自由阅读。好书交换。作者分享。"
 )
 MISSING = "标题：秋日读书会。正文：带上一本喜欢的书。分享你的阅读故事。"
+GENERAL_TITLE = "中小企业数字化转型"
+GENERAL_SIX = (
+    "标题：中小企业数字化转型。正文：分析企业的日常成本。识别自动化机会。"
+    "汇总订单与库存。梳理客户服务流程。核对风险。提出后续改进建议。"
+)
+GENERAL_BODIES = [
+    "分析企业的日常成本。", "识别自动化机会。", "汇总订单与库存。",
+    "梳理客户服务流程。", "核对风险。", "提出后续改进建议。",
+]
 
 
 @pytest.fixture
@@ -75,6 +84,132 @@ def test_generate_missing_facts_needs_input(client):
     })
     assert confirm.status_code == 409
     assert confirm.json()["error"]["code"] == "PLAN_NOT_READY"
+
+
+def test_general_six_page_deck_needs_no_event_facts_and_uses_real_page_numbers(client):
+    plan = client.post("/api/v2/plans", json={
+        "rawText": GENERAL_SIX, "scenario": "article_image", "pageCount": 6,
+    }).json()
+    generated = generate(client, plan)
+    assert generated.status_code == 200, generated.text
+    body = generated.json()
+    assert body["analysisMode"] == "mock"
+    assert body["status"] == "needs_confirmation"
+    assert body["missing"] == [] and body["questions"] == []
+    assert body["plan"]["facts"] == []
+    pages = body["plan"]["pages"]
+    assert [page["title"] for page in pages] == [
+        GENERAL_TITLE, "第 2 页", "第 3 页", "第 4 页", "第 5 页", "第 6 页",
+    ]
+    assert [page["body"] for page in pages] == GENERAL_BODIES
+    assert [page["kind"] for page in pages] == [
+        "cover", "content", "content", "content", "content", "closing",
+    ]
+    confirmed = client.post(f"/api/v2/plans/{plan['id']}/confirm", json={
+        "expectedRevision": body["revision"], "confirmedFactIds": [],
+    })
+    assert confirmed.status_code == 200, confirmed.text
+
+
+def test_general_two_page_deck_uses_second_physical_page_number(client):
+    plan = client.post("/api/v2/plans", json={
+        "rawText": GENERAL_SIX, "scenario": "article_image", "pageCount": 2,
+    }).json()
+    body = generate(client, plan).json()
+    assert body["status"] == "needs_confirmation"
+    assert body["missing"] == [] and body["plan"]["facts"] == []
+    assert [page["title"] for page in body["plan"]["pages"]] == [
+        GENERAL_TITLE, "第 2 页",
+    ]
+    assert all(page["body"].strip() for page in body["plan"]["pages"])
+
+
+def test_general_outline_custom_title_page_count_and_regeneration_are_stable(client):
+    plan = client.post("/api/v2/plans", json={
+        "rawText": GENERAL_SIX, "scenario": "article_image", "pageCount": 6,
+    }).json()
+    first = generate(client, plan).json()
+    regenerated = generate(client, first).json()
+    assert [page["title"] for page in regenerated["plan"]["pages"]] == [
+        GENERAL_TITLE, "第 2 页", "第 3 页", "第 4 页", "第 5 页", "第 6 页",
+    ]
+
+    outline = [dict(page) for page in regenerated["outline"]]
+    outline[1]["title"] = "自动化机会详解"
+    patched = client.patch(f"/api/v2/plans/{plan['id']}", json={
+        "expectedRevision": regenerated["revision"], "outline": outline,
+    }).json()
+    custom = generate(client, patched).json()
+    assert custom["plan"]["pages"][1]["title"] == "自动化机会详解"
+    assert custom["plan"]["pages"][2]["title"] == "第 3 页"
+    reopened = client.get(f"/api/v2/plans/{plan['id']}").json()
+    assert reopened["plan"]["pages"][1]["title"] == "自动化机会详解"
+
+    fewer = client.patch(f"/api/v2/plans/{plan['id']}", json={
+        "expectedRevision": reopened["revision"], "pageCount": 2,
+    }).json()
+    assert fewer["outline"] == []
+    two = generate(client, fewer).json()
+    assert [page["title"] for page in two["plan"]["pages"]] == [GENERAL_TITLE, "第 2 页"]
+
+
+def test_general_deck_reports_exact_empty_pages_without_inventing_facts(client):
+    raw = "标题：研发复盘。正文：分析成本结构。"
+    plan = client.post("/api/v2/plans", json={
+        "rawText": raw, "scenario": "article_image", "pageCount": 6,
+    }).json()
+    body = generate(client, plan).json()
+    assert body["status"] == "needs_input"
+    assert body["missing"] == ["body"]
+    assert body["plan"]["facts"] == []
+    assert len(body["questions"]) == 1
+    assert body["questions"][0]["field"] == "body"
+    assert "第 2" in body["questions"][0]["question"]
+    assert "第 6 页" in body["questions"][0]["question"]
+
+
+def test_manual_empty_general_page_is_named_and_not_confirmable(client):
+    plan = client.post("/api/v2/plans", json={
+        "rawText": GENERAL_SIX, "scenario": "article_image", "pageCount": 6,
+    }).json()
+    generated = generate(client, plan).json()
+    outline = [dict(page) for page in generated["outline"]]
+    outline[1]["body"] = ""
+    patched = client.patch(f"/api/v2/plans/{plan['id']}", json={
+        "expectedRevision": generated["revision"], "outline": outline,
+    }).json()
+    body = generate(client, patched).json()
+    assert body["status"] == "needs_input"
+    assert body["missing"] == ["body"]
+    assert "第 2 页" in body["questions"][0]["question"]
+    confirm = client.post(f"/api/v2/plans/{plan['id']}/confirm", json={
+        "expectedRevision": body["revision"], "confirmedFactIds": [],
+    })
+    assert confirm.status_code == 409
+
+
+def test_event_six_page_deck_still_requires_missing_event_facts(client):
+    raw = "标题：秋日读书会。正文：欢迎参加。分享阅读。好书交换。作者分享。自由讨论。活动结束。"
+    plan = client.post("/api/v2/plans", json={
+        "rawText": raw, "scenario": "article_image", "pageCount": 6,
+    }).json()
+    body = generate(client, plan).json()
+    assert body["status"] == "needs_input"
+    assert set(body["missing"]) == {"time", "location", "organizer"}
+    assert body["plan"]["facts"] == []
+    assert {item["field"] for item in body["questions"]} == {
+        "time", "location", "organizer",
+    }
+
+
+def test_activity_recap_still_requires_event_facts_despite_record_wording(client):
+    raw = "活动回顾。正文：欢迎参加。分享阅读。好书交换。作者分享。自由讨论。活动结束。"
+    plan = client.post("/api/v2/plans", json={
+        "rawText": raw, "scenario": "article_image", "pageCount": 6,
+    }).json()
+    body = generate(client, plan).json()
+    assert body["status"] == "needs_input"
+    assert set(body["missing"]) == {"time", "location", "organizer"}
 
 
 def test_confirm_all_facts_and_read_snapshot(client):
@@ -272,6 +407,33 @@ def real_result(page_count=6):
     }
 
 
+def general_real_result():
+    return {
+        "plan": {
+            "title": GENERAL_TITLE,
+            "theme": {"scenario": "article_image", "style": "modern"},
+            "pages": [
+                {
+                    "index": index,
+                    "kind": "cover" if index == 0 else "closing" if index == 5 else "content",
+                    "title": GENERAL_TITLE if index == 0 else f"第 {index} 页",
+                    "body": GENERAL_BODIES[index],
+                    "templateId": "article-image-modern-v2",
+                }
+                for index in range(6)
+            ],
+            "facts": [],
+            "warnings": [],
+        },
+        "missing": ["time", "location", "organizer"],
+        "questions": [
+            {"field": "time", "question": "活动时间是什么？"},
+            {"field": "location", "question": "活动地点是什么？"},
+            {"field": "organizer", "question": "主办方是谁？"},
+        ],
+    }
+
+
 class FakePlanProvider:
     def __init__(self, result=None, error=None):
         self.result = result
@@ -329,3 +491,22 @@ def test_real_mode_provider_error_is_explicit(client, monkeypatch):
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "PLAN_GENERATION_FAILED"
     assert client.get(f"/api/v2/plans/{plan['id']}").json()["plan"] is None
+
+
+def test_real_general_deck_does_not_inherit_event_fact_requirements(client, monkeypatch):
+    plan = client.post("/api/v2/plans", json={
+        "rawText": GENERAL_SIX, "scenario": "article_image", "pageCount": 6,
+    }).json()
+    fake = FakePlanProvider(result=general_real_result())
+    monkeypatch.setattr(plans, "RealPlanProvider", lambda: fake)
+    monkeypatch.setattr(plans, "_mode", lambda service: "real")
+    response = generate(client, plan)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["analysisMode"] == "real"
+    assert body["status"] == "needs_confirmation"
+    assert body["missing"] == [] and body["questions"] == []
+    assert body["plan"]["facts"] == []
+    assert [page["title"] for page in body["plan"]["pages"]] == [
+        GENERAL_TITLE, "第 2 页", "第 3 页", "第 4 页", "第 5 页", "第 6 页",
+    ]

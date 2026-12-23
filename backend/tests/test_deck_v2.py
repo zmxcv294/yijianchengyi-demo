@@ -28,6 +28,18 @@ OUTLINE = [
     {"title": "主题讨论", "body": "围绕散文中的季节意象展开，探讨秋天在不同作家笔下的情绪色彩。"},
     {"title": "欢迎报名", "body": ""},
 ]
+GENERAL_RAW = (
+    "标题：中小企业数字化转型。正文：分析企业的日常成本。识别自动化机会。"
+    "汇总订单与库存。梳理客户服务流程。核对风险。提出后续改进建议。"
+)
+GENERAL_OUTLINE = [
+    {"title": "中小企业数字化转型", "body": "分析企业的日常成本。"},
+    {"title": "第 2 页", "body": "识别自动化机会。"},
+    {"title": "第 3 页", "body": "汇总订单与库存。"},
+    {"title": "第 4 页", "body": "梳理客户服务流程。"},
+    {"title": "第 5 页", "body": "核对风险。"},
+    {"title": "第 6 页", "body": "提出后续改进建议。"},
+]
 
 
 @pytest.fixture
@@ -54,9 +66,9 @@ def ok(response, status=200):
     return response.json()
 
 
-def generated_plan(client, outline=OUTLINE, page_count=6):
+def generated_plan(client, outline=OUTLINE, page_count=6, raw=RAW):
     plan = ok(client.post("/api/v2/plans", json={
-        "rawText": RAW, "scenario": "article_image", "style": "fresh", "pageCount": page_count,
+        "rawText": raw, "scenario": "article_image", "style": "fresh", "pageCount": page_count,
     }), 201)
     if outline is not None:
         plan = ok(client.patch(f"/api/v2/plans/{plan['id']}",
@@ -64,8 +76,8 @@ def generated_plan(client, outline=OUTLINE, page_count=6):
     return ok(client.post(f"/api/v2/plans/{plan['id']}/generate", json={"expectedRevision": plan["revision"]}))
 
 
-def confirmed_plan(client, outline=OUTLINE, page_count=6):
-    plan = generated_plan(client, outline, page_count)
+def confirmed_plan(client, outline=OUTLINE, page_count=6, raw=RAW):
+    plan = generated_plan(client, outline, page_count, raw)
     assert plan["status"] == "needs_confirmation", plan
     return ok(client.post(f"/api/v2/plans/{plan['id']}/confirm", json={
         "expectedRevision": plan["revision"],
@@ -133,6 +145,37 @@ def test_from_plan_maps_kinds_and_is_idempotent(client):
     fresh = sum(s["reason"] == "PREVIEW_FRESH" for s in again["render"]["skipped"])
     assert len(again["render"]["queued"]) + fresh == 6
     assert len(ok(client.get("/api/v2/projects"))["items"]) == 1
+
+
+def test_general_six_page_deck_builds_previews_and_pptx_in_physical_order(client):
+    plan = confirmed_plan(client, outline=GENERAL_OUTLINE, page_count=6, raw=GENERAL_RAW)
+    assert plan["plan"]["facts"] == [] and plan["missing"] == []
+    created = ok(from_plan(client, plan), 201)
+    assert len(created["render"]["queued"]) == 6
+    for entry in created["render"]["queued"]:
+        assert wait(client, entry["job"]["id"])["status"] == "succeeded"
+    project = ok(client.get(f"/api/v2/projects/{created['project']['id']}"))
+    assert project["summary"]["fresh"] == project["summary"]["total"] == 6
+    assert [page["fields"]["title"] for page in project["pages"]] == [
+        "中小企业数字化转型", "第 2 页", "第 3 页", "第 4 页", "第 5 页", "第 6 页",
+    ]
+    assert all(page["previewFresh"] for page in project["pages"])
+    assert all(
+        page["fields"]["time"] == "" and page["fields"]["location"] == ""
+        and page["fields"]["organizer"] == "" and page["analysis"]["facts"] == []
+        for page in project["pages"]
+    )
+    response = client.get(
+        f"/api/v2/projects/{project['id']}/export",
+        params={"expectedRevision": project["revision"], "format": "pptx"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["x-export-pages"] == "6"
+    deck = Presentation(io.BytesIO(response.content))
+    assert len(deck.slides) == 6
+    assert [
+        slide.shapes[0]._element.nvPicPr.cNvPr.get("descr") for slide in deck.slides
+    ] == [row["title"] for row in GENERAL_OUTLINE]
 
 
 def test_from_plan_requires_current_confirmation_and_owner(client):

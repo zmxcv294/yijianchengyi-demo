@@ -231,6 +231,28 @@ def test_fallback_missing_facts_or_body_still_requires_input(
     assert response.json()["error"]["code"] == "PLAN_NOT_READY"
 
 
+def test_fallback_general_deck_needs_no_event_facts_and_keeps_fallback_origin(
+    client, monkeypatch,
+):
+    raw = (
+        "标题：中小企业数字化转型。正文：分析企业的日常成本。识别自动化机会。"
+        "汇总订单与库存。梳理客户服务流程。核对风险。提出后续改进建议。"
+    )
+    install_provider(monkeypatch, error=unavailable())
+    generated = ok(generate(client, create(client, raw, 6)))
+    assert generated["analysisMode"] == "mock"
+    assert generated["status"] == "needs_confirmation"
+    assert generated["missing"] == [] and generated["questions"] == []
+    assert generated["plan"]["facts"] == []
+    assert generated["plan"]["warnings"][0].startswith(NOTICE_PREFIX)
+    assert [page["title"] for page in generated["plan"]["pages"]] == [
+        "中小企业数字化转型", "第 2 页", "第 3 页", "第 4 页", "第 5 页", "第 6 页",
+    ]
+    confirmed = confirm(client, generated)
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["analysisMode"] == "mock"
+
+
 def test_fallback_still_rejects_overflowing_outline(client, monkeypatch):
     install_provider(monkeypatch, error=unavailable())
     draft = create(client)

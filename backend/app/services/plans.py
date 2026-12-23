@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from app.errors import ApiError
 from app.models.plans import PlanDocument, PlanFact, PlanPage, PlanTheme
 from app.providers.fallback import fallback_warnings, run_with_fallback
+from app.providers.facts import infer_intent
 from app.providers.plan import RealPlanProvider
 from app.services.studio import now, require
 from app.services.templates import TemplateNotFoundError, field_capacity_errors
@@ -31,6 +32,10 @@ FACT_QUESTIONS = {
     "location": "活动或作品的地点在哪里？",
     "organizer": "主办方或作者是谁？",
 }
+ACTIVITY_FACT_CUE = re.compile(
+    r"活动|讲座|读书会|分享会|报名|邀请|招募|比赛|演出|音乐会|"
+    r"(?:活动时间|时间|活动地点|地点|主办方|组织方)\s*[：:]"
+)
 
 
 def initialize(database):
@@ -205,6 +210,67 @@ def _body_source(raw):
     return raw
 
 
+def _event_facts_required(raw):
+    """Only activity-style plans require time, place and organizer."""
+    return infer_intent(raw) == "event" or bool(ACTIVITY_FACT_CUE.search(raw))
+
+
+def _missing_body_pages(pages, cover_can_be_filled):
+    return [
+        page["index"] for page in pages
+        if not str(page.get("body", "")).strip()
+        and (page.get("kind") == "content" or not cover_can_be_filled)
+    ]
+
+
+def _has_fillable_cover_facts(facts):
+    return any(
+        fact.get("id") in FACT_LABELS or fact.get("kind") in {"time", "location"}
+        for fact in facts
+    )
+
+
+def _body_question(indexes):
+    pages = "、".join(f"第 {index + 1} 页" for index in indexes)
+    return f"以下页面缺少正文：{pages}。请补充对应页正文、修改大纲或减少页数。"
+
+
+def _normalize_default_titles(plan, outline):
+    """Use real physical page numbers when a generated title is only a wrong ordinal."""
+    if outline:
+        return
+    for page in plan.get("pages", []):
+        title = str(page.get("title", "")).strip()
+        match = re.fullmatch(r"第\s*(\d+)\s*页", title)
+        if match and int(match.group(1)) != page.get("index", 0) + 1:
+            page["title"] = f"第 {page.get('index', 0) + 1} 页"
+
+
+def _normalize_feedback(plan, missing, questions, raw, outline):
+    """Keep feedback aligned with the plan kind without changing provider output."""
+    missing = list(dict.fromkeys(missing))
+    questions = list(questions)
+    if not _event_facts_required(raw):
+        missing = [field for field in missing if field not in FACT_LABELS]
+        questions = [
+            question for question in questions
+            if question.get("field") not in FACT_LABELS
+        ]
+    _normalize_default_titles(plan, outline)
+    empty_pages = _missing_body_pages(
+        plan.get("pages", []), _has_fillable_cover_facts(plan.get("facts", []))
+    )
+    if empty_pages:
+        if "body" not in missing:
+            missing.append("body")
+        questions = [
+            question for question in questions
+            if question.get("field") != "body"
+        ]
+        questions.append({"field": "body", "question": _body_question(empty_pages)})
+    return missing, questions
+
+
 def _page_chunks(text, page_count, capacity):
     """Distribute sentences across pages, keeping every page within capacity."""
     pieces = []
@@ -298,11 +364,15 @@ def _build_mock_plan(service, row):
 
     if outline:
         bodies = [item.get("body", "") for item in outline]
-        titles = [item.get("title", "") or title for item in outline]
+        titles = [
+            item.get("title", "").strip()
+            or (title if index == 0 else f"第 {index + 1} 页")
+            for index, item in enumerate(outline)
+        ]
     else:
         chunks = _page_chunks(body_source, page_count, body_capacity)
         titles = [title[:title_capacity]] + [
-            f"第 {index + 1} 页" for index in range(page_count - 1)
+            f"第 {index + 1} 页" for index in range(1, page_count)
         ]
         bodies = chunks
 
@@ -335,18 +405,15 @@ def _build_mock_plan(service, row):
 
     missing = [
         fact_id for fact_id, labels in FACT_LABELS.items()
-        if not _label_value(raw, labels)
+        if _event_facts_required(raw) and not _label_value(raw, labels)
     ]
     warnings = []
     if missing:
         warnings.append("原文缺少时间、地点或主办方，请补充后再确认。")
-    empty_content = [
-        page["index"] for page in pages
-        if page["kind"] == "content" and not page["body"].strip()
-    ]
-    if empty_content:
+    empty_pages = _missing_body_pages(pages, _has_fillable_cover_facts(facts))
+    if empty_pages:
         missing.append("body")
-        warnings.append("部分正文页没有内容，请补充资料、修改大纲或减少页数。")
+        warnings.append(_body_question(empty_pages))
     plan = {
         "title": title,
         "theme": PlanTheme(scenario=scenario, style=style).model_dump(by_alias=True),
@@ -359,9 +426,7 @@ def _build_mock_plan(service, row):
         for fact_id in missing if fact_id in FACT_QUESTIONS
     ]
     if "body" in missing:
-        questions.append(
-            {"field": "body", "question": "部分正文页为空，请补充资料或减少页数。"}
-        )
+        questions.append({"field": "body", "question": _body_question(empty_pages)})
     return plan, missing, questions
 
 
@@ -453,6 +518,9 @@ async def generate(service, owner, identifier, expected_revision):
     else:
         plan, missing, questions = _build_mock_plan(service, snapshot)
         mode = "mock"
+    missing, questions = _normalize_feedback(
+        plan, missing, questions, snapshot["raw_text"], outline_input
+    )
     document = _validate_plan(service, plan, snapshot["scenario"], snapshot["page_count"],
                               snapshot["raw_text"])
     status = "needs_input" if missing else "needs_confirmation"

@@ -469,3 +469,83 @@ def test_2b_does_not_accept_reversed_meaning_in_unlabelled_body(plan_input, resu
     with pytest.raises(ApiError) as exc:
         invoke(plan_input, local, lambda _: httpx.Response(200, json=envelope(result)))
     assert exc.value.code == "PLAN_GENERATION_FAILED"
+
+
+GENERAL_TITLE = "中小企业数字化转型"
+GENERAL_BODIES = [
+    "分析企业的日常成本。", "识别自动化机会。", "汇总订单与库存。",
+    "梳理客户服务流程。", "核对风险。", "提出后续改进建议。",
+]
+
+
+def general_input():
+    return {
+        "rawText": "标题：中小企业数字化转型。正文：" + "".join(GENERAL_BODIES),
+        "scenario": "article_image",
+        "style": "modern",
+        "pageCount": 6,
+        "candidateTemplates": [{
+            "id": "article-image-modern-v2", "scenario": "article_image", "style": "modern",
+            "titleMaxChars": 24, "bodyMaxChars": 112,
+        }],
+        "outline": [],
+    }
+
+
+def general_model_result():
+    return {
+        "plan": {
+            "title": GENERAL_TITLE,
+            "theme": {"scenario": "article_image", "style": "modern"},
+            "pages": [
+                {
+                    "index": index,
+                    "kind": "cover" if index == 0 else "closing" if index == 5 else "content",
+                    "title": GENERAL_TITLE if index == 0 else f"第 {index + 1} 页",
+                    "body": GENERAL_BODIES[index],
+                    "templateId": "article-image-modern-v2",
+                }
+                for index in range(6)
+            ],
+            "facts": [],
+            "warnings": [],
+        },
+        "missing": ["time", "location", "organizer"],
+        "questions": [
+            {"field": "time", "question": "活动时间是什么？"},
+            {"field": "location", "question": "活动地点是什么？"},
+            {"field": "organizer", "question": "主办方是谁？"},
+        ],
+    }
+
+
+@pytest.mark.parametrize("model", ["test-model", "qwen3.5:2b-q4_K_M"])
+def test_real_provider_accepts_general_deck_without_event_facts(model, settings):
+    local = settings.model_copy(update={"llm_model": model})
+    output = invoke(
+        general_input(), local,
+        lambda _: httpx.Response(200, json=envelope(general_model_result())),
+    )
+    assert output["missing"] == []
+    assert output["questions"] == []
+    assert output["plan"]["facts"] == []
+    assert [page["body"] for page in output["plan"]["pages"]] == GENERAL_BODIES
+
+
+def test_real_provider_reports_specific_empty_general_pages(settings):
+    local = settings.model_copy(update={"llm_model": "qwen3.5:2b-q4_K_M"})
+    request = general_input()
+    request["rawText"] = "标题：研发复盘。正文：分析成本结构。"
+    result = general_model_result()
+    result["plan"]["title"] = "研发复盘"
+    result["plan"]["pages"][0]["title"] = "研发复盘"
+    result["plan"]["pages"][0]["body"] = "分析成本结构。"
+    for page in result["plan"]["pages"][1:]:
+        page["body"] = ""
+    output = invoke(request, local, lambda _: httpx.Response(200, json=envelope(result)))
+    assert output["missing"] == ["body"]
+    assert len(output["questions"]) == 1
+    assert output["questions"][0]["field"] == "body"
+    assert "第 2" in output["questions"][0]["question"]
+    assert "第 6 页" in output["questions"][0]["question"]
+    assert output["plan"]["facts"] == []

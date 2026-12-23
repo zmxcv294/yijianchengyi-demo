@@ -21,6 +21,16 @@ vi.mock('../src/api/projects', () => ({ projects: mock.projects }))
 
 const stamp = '2026-12-09T10:00:00Z'
 const factIds = ['time', 'location', 'organizer']
+const GENERAL_TITLE = '中小企业数字化转型'
+const GENERAL_RAW = '标题：中小企业数字化转型。正文：分析企业的日常成本。识别自动化机会。汇总订单与库存。梳理客户服务流程。核对风险。提出后续改进建议。'
+const GENERAL_OUTLINE = [
+  { title: GENERAL_TITLE, body: '分析企业的日常成本。' },
+  { title: '第 2 页', body: '识别自动化机会。' },
+  { title: '第 3 页', body: '汇总订单与库存。' },
+  { title: '第 4 页', body: '梳理客户服务流程。' },
+  { title: '第 5 页', body: '核对风险。' },
+  { title: '第 6 页', body: '提出后续改进建议。' },
+]
 function makePlan(overrides: Partial<PlanView> = {}): PlanView {
   const outline = Array.from({ length: 6 }, (_, index) => ({ title: `第${index + 1}页`, body: `资料段落${index + 1}。` }))
   return {
@@ -41,6 +51,20 @@ function makePlan(overrides: Partial<PlanView> = {}): PlanView {
   }
 }
 const confirmedPlan = (overrides: Partial<PlanView> = {}) => makePlan({ status: 'confirmed', confirmedRevision: 2, ...overrides })
+function makeGeneralPlan(overrides: Partial<PlanView> = {}): PlanView {
+  return makePlan({
+    rawText: GENERAL_RAW, outline: GENERAL_OUTLINE.map(row => ({ ...row })),
+    plan: {
+      title: GENERAL_TITLE, theme: { scenario: 'article_image', style: 'modern' },
+      pages: GENERAL_OUTLINE.map((row, index) => ({
+        ...row, index, kind: index === 0 ? 'cover' : index === 5 ? 'closing' : 'content',
+        templateId: 'article-image-modern-v2',
+      })),
+      facts: [], warnings: [],
+    },
+    missing: [], questions: [], ...overrides,
+  })
+}
 
 function makePage(overrides: Partial<ProjectPage> = {}): ProjectPage {
   return {
@@ -103,6 +127,59 @@ afterEach(() => {
 })
 
 describe('整套演示向导状态与恢复', () => {
+  it('confirms and exports a general deck with no event facts while keeping physical default titles', async () => {
+    const general = makeGeneralPlan()
+    const confirmed = makeGeneralPlan({ status: 'confirmed', confirmedRevision: 2 })
+    mock.plans.generate.mockResolvedValue(general)
+    mock.plans.confirm.mockResolvedValue(confirmed)
+    const wizard = harness()
+    await wizard.load()
+    wizard.rawText.value = GENERAL_RAW
+    await wizard.generate()
+
+    expect(wizard.plan.value?.missing).toEqual([])
+    expect(wizard.plan.value?.plan?.facts).toEqual([])
+    expect(wizard.outline.value.map(row => row.title)).toEqual(GENERAL_OUTLINE.map(row => row.title))
+    expect(wizard.canConfirm.value).toBe(true)
+    await wizard.confirm()
+    expect(mock.plans.confirm).toHaveBeenCalledWith('plan-1', 2, [])
+    expect(wizard.confirmed.value).toBe(true)
+    mock.projects.fromPlan.mockResolvedValue(fromPlanResult(makeProject({ title: GENERAL_TITLE })))
+    await wizard.createProject()
+    expect(mock.projects.fromPlan).toHaveBeenCalledWith('plan-1', 2)
+    await wizard.download('pptx')
+    expect(mock.projects.exportPptx).toHaveBeenCalledWith('project-1', 1, GENERAL_TITLE)
+  })
+
+  it('submits a manually edited second-page title without replacing it with an automatic label', async () => {
+    const generated = makeGeneralPlan()
+    const editedOutline = GENERAL_OUTLINE.map((row, index) =>
+      index === 1 ? { ...row, title: '自动化机会详解' } : row)
+    mock.plans.generate.mockResolvedValueOnce(generated).mockResolvedValueOnce(makeGeneralPlan({
+      revision: 4, outline: editedOutline,
+      plan: { ...generated.plan!, pages: generated.plan!.pages.map((page, index) =>
+        index === 1 ? { ...page, title: '自动化机会详解' } : page) },
+    }))
+    mock.plans.patch.mockResolvedValue({
+      ...generated, revision: 3, status: 'draft', plan: null, confirmedRevision: null,
+    })
+    const wizard = harness()
+    await wizard.load()
+    wizard.rawText.value = GENERAL_RAW
+    await wizard.generate()
+    wizard.outline.value[1].title = '自动化机会详解'
+    await nextTick()
+    await wizard.generate()
+
+    expect(mock.plans.patch).toHaveBeenCalledWith('plan-1', {
+      expectedRevision: 2,
+      outline: editedOutline,
+    })
+    expect(mock.plans.generate).toHaveBeenLastCalledWith('plan-1', 3, expect.any(AbortSignal))
+    expect(wizard.outline.value[1].title).toBe('自动化机会详解')
+    expect(wizard.plan.value?.plan?.pages[1].title).toBe('自动化机会详解')
+  })
+
   it('runs input → plan → all-fact confirmation → project → PPTX, without confirming unchecked facts', async () => {
     const wizard = harness()
     await wizard.load()
