@@ -1,5 +1,15 @@
 # 一键成艺 · 演示系统源码
 
+## R2 源码与许可
+
+[应用基线 e36185c](https://github.com/zmxcv294/yijianchengyi-demo/commit/e36185c1b2bba1ad7db85270519c68e2604b0891) 支持海报、公众号配图和多页演示。默认使用本地规则处理文案与模拟配图，开发验证码只在页面显示。新注册使用邮箱。可下载 PNG、JPG、PDF 和每页为一张图片的 PPTX。正式使用前请人工核对标题、时间和地点。
+
+项目原创程序代码采用 [MIT 许可证](LICENSE)。[署名和第三方许可](NOTICE.md) 随源码保留。仓库不提供账号密钥、个人数据、模型权重或甲方交付文件。
+
+本机可用 Docker Compose 在项目根目录执行 `docker compose -f compose.yaml up -d --build`，然后访问 http://127.0.0.1:8000/ 。本机配置使用开发验证码，仅供本机试用。源码校验可运行 `python scripts/check_snapshot.py`。下方各阶段的复现记录和测试数据保留原有版本标注。
+
+## 分阶段记录
+
 > **单页海报分析修复任务** · [任务分工、复现样例和验收步骤](docs/poster-analysis/README.md)
 >
 > 复现提交为 [`f6f440c`](https://github.com/zmxcv294/yijianchengyi-demo/commit/f6f440cac9b6ac2302c19c3686262b06e7ea9fde)。开发从最新 `origin/main` 建分支。下方 12 月 19 日的双人调试说明保留作历史记录。
@@ -82,4 +92,4 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start_demo.ps1 -SkipInstall
 - [文字模型自动回退 Mock](docs/MODEL-FALLBACK.md)
 - [来源署名](NOTICE.md) 与 [源文件快照清单](PUBLICATION.json)
 
-本次发布没有新增项目级开源许可证。中文字体的 [OFL 许可](assets/fonts/OFL.txt) 和 [上游来源](assets/fonts/SOURCE.md) 随文件保留。
+本仓库的原创程序代码按 [MIT 许可证](LICENSE) 开放，适用范围和第三方声明见 [NOTICE.md](NOTICE.md)。中文字体的 [OFL 许可](assets/fonts/OFL.txt) 和 [上游来源](assets/fonts/SOURCE.md) 随文件保留。
